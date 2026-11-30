@@ -1,7 +1,7 @@
 ---
 title: Documents and the knowledge base
 summary: Browsing, writing and importing procedures, manuals and reports; document hierarchy, previews, revisions, review, publication, confidentiality, sharing and retention.
-keywords: [long string, text overflow, wrap long URLs, inline code, Summary field, Confluence AI summary, included excerpts, view selector, view icons, last view, remembered view, browser preference, list tree board, confluence tables, nested tables, merged cells, native confluence import, document types, hierarchy, folder, preview, subsystem, WP, unfiled, full table, list, tree, board, kanban, review board, bacheca, document, documents, logbook, log, running log, shift log, days, rework, raw text, notes, email, e-mail, transcript, minutes, template, templates, variant, rielabora, testo grezzo, procedure, manual, report, knowledge base, revision, draft, submit, review, reject, approval, approve, publish, new revision, edit, retire, confidentiality, riservato, shared, global, retention, markdown, controlled document, attachment, related by meaning, export, pdf, print, download, markdown file, .md, save as pdf]
+keywords: [import fidelity, source comparison, long string, text overflow, wrap long URLs, inline code, Summary field, Confluence AI summary, included excerpts, view selector, view icons, last view, remembered view, browser preference, list tree board, confluence tables, nested tables, merged cells, native confluence import, document types, hierarchy, folder, preview, subsystem, WP, unfiled, full table, list, tree, board, kanban, review board, bacheca, document, documents, logbook, log, running log, shift log, days, rework, raw text, notes, email, e-mail, transcript, minutes, template, templates, variant, rielabora, testo grezzo, procedure, manual, report, knowledge base, revision, draft, submit, review, reject, approval, approve, publish, new revision, edit, retire, confidentiality, riservato, shared, global, retention, markdown, controlled document, attachment, related by meaning, export, pdf, print, download, markdown file, .md, save as pdf]
 order: 80
 ---
 
@@ -133,6 +133,27 @@ whole words; very wide tables can still scroll. See *Importing data* for source 
 and re-import limits. An unchanged source version can be skipped: re-running an import does not necessarily
 repair an older flattened table. Corrections to an existing published document go through a new editable
 draft and the normal review workflow; do not delete the document to refresh its layout.
+
+## Compare an imported revision with its source
+
+Before working from an imported procedure, open the full document and select the revision you intend to
+use. Compare it with the corresponding source version, including:
+
+- instruction wording, order and numbering, not just the title or Summary;
+- panels and their colours, with one copy of each instruction and no internal identifiers;
+- table values, nested grids and merged cells;
+- image placement, captions and file links.
+
+For Confluence ADF panels and duplicate fallback text, see *Importing data*. A successful import or a count
+of HTML tables alone does not prove the page is faithful. Check the rendered preview and the saved content.
+A local hub and a cloud hub can contain different revisions; confirm the browser address and workspace.
+
+If an older published copy is wrong, use the normal editable-draft workflow and preserve its history.
+Check whether a draft already exists before starting another. Keep valid ARGUS attachment links when
+correcting the body; replacing them with source-only Confluence links may require a separate source login.
+An application update or a re-import of an unchanged source version does not automatically repair the copy.
+Review the complete corrected draft before submitting and publishing it; do not publish an incomplete
+layout-preview fragment as the whole procedure.
 
 ## Summary above the document body
 
@@ -333,6 +354,8 @@ For example, ask **Ask ARGUS**:
 - "Will re-running the import repair a table from an unchanged source page?"
 - "Why is the Summary missing after a Confluence import?"
 - "How do I import an excerpt included from another Confluence page?"
+- "Why is an imported instruction duplicated, with a panel identifier in the text?"
+- "How do I compare the source with the selected revision before repairing it?"
 - "Why does a long identifier run outside the document frame?"
 
 These questions ask for guidance. To change placement, edit a draft, run an import or submit a revision,
