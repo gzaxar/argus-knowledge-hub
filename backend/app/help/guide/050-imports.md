@@ -1,7 +1,7 @@
 ---
 title: Importing data
 summary: Importing equipment, tickets and documents; Confluence whole-page summaries and included excerpts, source checks, re-import limits, schedules and mapping.
-keywords: [Confluence summary, automatic summary, whole-page summary, summary_missing, ai_endpoint_unavailable, excerpt-include, included excerpt, excerpt_missing, nested tables, merged cells, rich tables, table colours, table colors, horizontal scroll, word wrapping, native import, confluence cloud, confluence contents, table of contents, section links, document owner, document status, table images, emoji, panel colours, confluence authentication, source metadata, source version, file viewer, missing attachment, imported parent, published import, dokuwiki, wiki, wiki.infn.it, namespace, schedule, scheduled, nightly, every day, every week, run by itself, confluence page link, share link, short link, prerequisite, missing package, install the catalogue, import, imports, epik8s, values.yaml, jira, insight, confluence, git, markdown, re-run, merge strategy, mapping, catalogue mapping, channels, hardware, infer elements]
+keywords: [ADF panel, duplicated instruction, internal panel ID, panel fallback, import fidelity, local versus cloud, Confluence summary, automatic summary, whole-page summary, summary_missing, ai_endpoint_unavailable, excerpt-include, included excerpt, excerpt_missing, nested tables, merged cells, rich tables, table colours, table colors, horizontal scroll, word wrapping, native import, confluence cloud, confluence contents, table of contents, section links, document owner, document status, table images, emoji, panel colours, confluence authentication, source metadata, source version, file viewer, missing attachment, imported parent, published import, dokuwiki, wiki, wiki.infn.it, namespace, schedule, scheduled, nightly, every day, every week, run by itself, confluence page link, share link, short link, prerequisite, missing package, install the catalogue, import, imports, epik8s, values.yaml, jira, insight, confluence, git, markdown, re-run, merge strategy, mapping, catalogue mapping, channels, hardware, infer elements]
 order: 50
 ---
 
@@ -208,6 +208,27 @@ file attachments and **Import a web page folder** remain available for their own
   remote emoji, avatars and application-specific macros are not recreated. Unsupported styling and active
   content are removed.
 
+## Confluence ADF panels and duplicated instructions
+
+Some Confluence pages store a panel in Atlassian Document Format (ADF), together with an HTML fallback
+that repeats the same content. The native importer keeps one representation rather than showing both.
+Supported ADF note panels retain their purple background; info, success, warning and error panels use
+supported backgrounds too. No extra **Note** heading is invented for an ADF note panel. Older Confluence
+note macros have their existing presentation, which can be yellow: compare the panel with its source,
+not just the word "note".
+
+An unsupported ADF extension uses one fallback when available, otherwise its primary content without
+internal metadata. This does not promise every custom colour, icon or layout from the source. Custom
+panel backgrounds are limited to supported validated colours; arbitrary source styling is not enabled.
+Attachments and tables still need their own checks.
+
+If an imported page shows the same instruction twice, or the word `note` followed by an internal identifier,
+compare it with the source panel. That identifier is not an operating instruction. Record the document code,
+selected revision and source version, then ask an administrator to check the saved body and the deployed
+importer. Do not remove text blindly: retain the intended instruction once and verify its complete wording.
+Installing the conversion fix does not clean old saved revisions; an unchanged source version remains
+skipped on re-import. Correct existing content through an editable draft and the normal review workflow.
+
 ## Generate a Summary during a Confluence import
 
 For a new page or a changed source version, the native importer asks the configured AI for a short Summary
@@ -270,14 +291,36 @@ for a reviewed correction rather than deleting and re-importing the document.
 6. For a nested or coloured table, compare the inner grid, merged cells, panel text and colours with the
    source. Check that complete words remain readable and that horizontal scrolling, if needed, exposes all
    columns. The Markdown editor can show HTML for these tables; inspect the rendered preview as well.
-7. Check included excerpts against their source and read `excerpt_missing` warnings.
-8. Check the run report for summary, user-lookup, attachment-list, download, size-limit and conversion warnings. A page
+7. Compare coloured panels, especially ADF note panels: the instruction should appear once, without internal
+   identifiers or a second copy of its fallback. Check the wording as well as the background colour.
+8. Check included excerpts against their source and read `excerpt_missing` warnings.
+9. Check the run report for summary, user-lookup, attachment-list, download, size-limit and conversion warnings. A page
    can import while a field or file needs attention. Do not infer that every source file was copied from the
    job's completion alone.
 
 Files copied into ARGUS use ARGUS attachment links and the document's normal access checks. Open them while
 signed in to ARGUS. A source-only link can still need Confluence access. If a link fails, distinguish these two
 destinations and report the document code, revision and filename to the administrator; do not share tokens.
+
+## Compare localhost and cloud before repairing an import
+
+Localhost and a cloud hub are separate installations. Confirm the browser address, workspace, document code
+and selected revision before comparing results. They can hold different copies of the same source page,
+with different document identifiers and import histories. Compare the source page and source version too.
+
+Ask an administrator to distinguish these cases:
+
+| Finding | What to check next |
+|---|---|
+| The saved body contains the panel or rich-table structure, but the page does not show it | Check the selected revision and the running frontend before editing content |
+| The saved body already contains duplicated instructions, internal panel IDs or flattened tables | Check the conversion and arrange a reviewed correction of that saved revision |
+| A fresh conversion is correct locally but a cloud copy is not | Compare source versions, saved content and the backend/frontend actually deployed on each installation |
+
+A merged Git pull request or a successful documentation-site build does not prove the application was
+deployed. Restarting or updating the application also does not repair content already saved by an older
+conversion. Preserve the document and its attachments while diagnosing the difference. Share only the
+necessary source/revision details and warnings, never credentials, API tokens or a confidential source export
+in a public issue.
 
 ## Re-import Confluence without losing the navigation layout
 

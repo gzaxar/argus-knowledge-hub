@@ -113,6 +113,9 @@ Ask a question about the task, and name the workspace, page and exact control yo
 - "Why does WP02 show (2), but the total includes three documents?"
 - "How do I open the published revision when the preview shows a draft?"
 - "How do I check that the Confluence PDF was copied into ARGUS?"
+- "Why is a Confluence ADF panel instruction duplicated, with an internal identifier in the text?"
+- "The panels and tables look correct on localhost but not on the cloud. What should I compare?"
+- "Will updating the importer repair my already-published revision?"
 
 These are questions about using ARGUS. The assistant reads *Document hierarchy and subsystem pages*,
 *Documents and the knowledge base* or *Importing data* and gives the documented steps. If your screen differs,
@@ -122,6 +125,12 @@ development branch is not necessarily available on the hub you opened.
 The guide describes the interface; it does not tell the assistant which real document belongs to a subsystem.
 For that decision, provide the document code and verify its scope, equipment links and source. A navigation
 parent is not evidence that a procedure applies to every asset under the same name.
+
+For an import-formatting problem, provide the source page reference/version, ARGUS document code and selected
+revision, and say which installation you opened. Ask ARGUS can explain the documented checks, but an answer
+in chat does not verify the live Confluence page, inspect a deployment, repair an imported revision or confirm
+that every image and instruction was retained. Compare the actual pages and use the normal draft/review
+controls for a correction. Do not paste credentials or service-account tokens into the question.
 
 ## Guidance is different from a change made in chat
 
