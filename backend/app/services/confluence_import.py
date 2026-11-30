@@ -34,6 +34,7 @@ from app.services.confluence_presentation import prepare_presentation
 from app.services.document_abstract import preserve_reviewed_summary, workspace_abstract
 from app.services.confluence_excerpts import authenticated_resolver, missing_excerpt
 from app.services.confluence_contents import collect_headings, render_contents, toc_placeholder
+from app.services.confluence_adf import render_adf_panels
 from app.services.confluence_visuals import panel_placeholder, render_emoticons, render_panel_wrappers
 from app.services.confluence_tables import protect_complex_tables, restore_complex_tables, table_contents_slots, source_note_panel
 from app.services.confluence_page_fields import normalize_document_status, render_user_mentions, resolve_user_names, status_html
@@ -165,7 +166,7 @@ def _confluence_macros_to_html(storage: str, files: Optional[dict] = None,
                               toc_slots: Optional[dict] = None,
                               user_names: Optional[dict] = None,
                               visual_slots: Optional[dict] = None) -> str:
-    html = render_emoticons(render_user_mentions(storage, user_names))
+    html = render_emoticons(render_user_mentions(render_adf_panels(storage), user_names))
     # A self-closing TOC inside a panel must not be mistaken for an opening
     # macro that consumes the enclosing panel's closing tag and following text.
     html = re.sub(
