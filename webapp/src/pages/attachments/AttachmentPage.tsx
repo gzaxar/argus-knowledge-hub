@@ -1,3 +1,4 @@
+import { PdfFileName } from "../../components/PdfFileName";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -44,7 +45,7 @@ export function AttachmentPage() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-baseline gap-3">
-        <h1 className="text-xl font-semibold text-slate-900">{a.filename}</h1>
+        <h1 className="text-xl font-semibold text-slate-900"><PdfFileName filename={a.filename} mimeType={a.mime_type} /></h1>
         <span className="text-sm text-slate-500">
           {kind || "file"}{a.size_bytes != null && ` · ${Math.max(1, Math.round(a.size_bytes / 1024))} KB`} · workspace {a.workspace_id}
         </span>

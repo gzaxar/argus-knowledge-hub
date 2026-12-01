@@ -1,3 +1,4 @@
+import { PdfFileName } from "../../components/PdfFileName";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
@@ -183,7 +184,7 @@ export function RequestDetail() {
                   {r.attachments.map((a) => (
                     <li key={a.uid}>
                       <button className="text-left text-indigo-700 hover:underline"
-                              onClick={() => portalApi.downloadFile(siteId, uid, a.uid, a.filename)}>{a.filename}</button>
+                              onClick={() => portalApi.downloadFile(siteId, uid, a.uid, a.filename)}><PdfFileName filename={a.filename} /></button>
                       <span className="block text-xs text-slate-400">{a.mine ? "You" : "Support team"} · {when(a.created_at)}</span>
                     </li>
                   ))}

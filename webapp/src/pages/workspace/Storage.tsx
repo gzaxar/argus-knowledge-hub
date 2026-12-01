@@ -1,3 +1,4 @@
+import { PdfFileName } from "../../components/PdfFileName";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, storageApi, workspacesApi } from "../../api/client";
@@ -49,8 +50,8 @@ export function WorkspaceStorage() {
         </div>
         <div className="mt-3 grid gap-4 md:grid-cols-2">
           <Table head={["Largest files", "Size", "Added"]} rows={a.largest.map((f) => [
-            f.asset_uid ? <Link to={`/assets/${f.asset_uid}`} className="underline">{f.filename}</Link>
-              : f.issue_uid ? <Link to={`/issues/${f.issue_uid}`} className="underline">{f.filename}</Link> : f.filename,
+            f.asset_uid ? <Link to={`/assets/${f.asset_uid}`} className="underline"><PdfFileName filename={f.filename} mimeType={f.mime_type} /></Link>
+              : f.issue_uid ? <Link to={`/issues/${f.issue_uid}`} className="underline"><PdfFileName filename={f.filename} mimeType={f.mime_type} /></Link> : <PdfFileName filename={f.filename} mimeType={f.mime_type} />,
             bytes(f.bytes), f.created_at ? new Date(f.created_at).toLocaleDateString() : "—"])} />
           <Table head={["By type", "Files", "Size"]} rows={a.by_type.map((t) => [t.mime_type, n(t.files), bytes(t.bytes)])} />
         </div>

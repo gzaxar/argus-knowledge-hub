@@ -1,3 +1,4 @@
+import { PdfFileName } from "../../components/PdfFileName";
 import { ask, askText, notify } from "../../lib/dialogs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -769,7 +770,7 @@ export function DocumentDetail() {
                   key={a.uid}
                   className="flex items-center justify-between rounded border border-slate-100 px-2 py-1 text-sm"
                 >
-                  <span className="truncate text-slate-700">{a.filename}</span>
+                  <span className="truncate text-slate-700"><PdfFileName filename={a.filename} mimeType={a.mime_type} /></span>
                   <span className="ml-3 flex shrink-0 items-center gap-3 text-xs text-slate-400">
                     {a.file_size != null && <span>{Math.ceil(a.file_size / 1024)} KB</span>}
                     {sheets.length > 0 && (

@@ -1,3 +1,5 @@
+import { PdfFileName, pdfLinkText } from "./PdfFileName";
+import { isPdfFile } from "../lib/pdfFile";
 import { headingAnchors } from "../lib/markdownHeadingAnchors";
 import { confluencePanelStyle } from "../lib/confluencePanelPresentation";
 import { confluenceRichStyle, fitConfluenceRichTables, richCellSpan, richTableClass } from "../lib/confluenceRichTables";
@@ -99,10 +101,16 @@ export function MarkdownView({
           u: ({ children, className: richClass }) => <u className={richClass} style={confluenceRichStyle(richClass)}>{children}</u>,
           s: ({ children, className: richClass }) => <s className={richClass} style={confluenceRichStyle(richClass)}>{children}</s>,
           del: ({ children, className: richClass }) => <del className={richClass} style={confluenceRichStyle(richClass)}>{children}</del>,
-          a: ({ href, children }) =>
+          a: ({ href, children }) => {
+            const filename = pdfLinkText(children);
+            const pdf = isPdfFile({ filename, href });
+            const content = <PdfFileName filename={filename} href={href}>{children}</PdfFileName>;
+            const linkClass = pdf
+              ? "no-underline hover:underline"
+              : "text-indigo-600 underline decoration-indigo-300 underline-offset-2 hover:decoration-indigo-600";
             // A page of ARGUS itself (a record an answer cites, a file) opens here, like any other link in the app;
             // a file's API address opens its page, which reads it signed in (issue #18).
-            href?.startsWith("#") ? (
+            return href?.startsWith("#") ? (
               <a href={href} className="text-indigo-600 underline" onClick={(event) => {
                 let fragment: string;
                 try { fragment = decodeURIComponent(href.slice(1)); } catch { return; }
@@ -112,19 +120,20 @@ export function MarkdownView({
                 if (target) { event.preventDefault(); target.scrollIntoView({ behavior: "smooth", block: "start" }); }
               }}>{children}</a>
             ) : href && /^\/(assets|tickets|documents|attachments|v1\/attachments)\//.test(href) ? (
-              <Link to={href.replace(/^\/v1\/attachments\//, "/attachments/")} className="text-indigo-600 underline decoration-indigo-300 underline-offset-2 hover:decoration-indigo-600">
-                {children}
+              <Link to={href.replace(/^\/v1\/attachments\//, "/attachments/")} className={linkClass}>
+                {content}
               </Link>
             ) : (
             <a
               href={href}
               target="_blank"
               rel="noreferrer"
-              className="text-indigo-600 underline decoration-indigo-300 underline-offset-2 hover:decoration-indigo-600"
+              className={linkClass}
             >
-              {children}
+              {content}
             </a>
-            ),
+            );
+          },
           ul: ({ children }) => <ul className="my-2 list-disc space-y-1 pl-6">{children}</ul>,
           ol: ({ children }) => <ol className="my-2 list-decimal space-y-1 pl-6">{children}</ol>,
           li: ({ children }) => <li className="pl-0.5">{children}</li>,
