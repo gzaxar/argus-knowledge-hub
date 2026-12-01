@@ -1,3 +1,5 @@
+import { PdfFileName } from "../../components/PdfFileName";
+import { isPdfFile } from "../../lib/pdfFile";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -701,7 +703,9 @@ export function Ask() {
                     <ul className="mt-1 flex flex-wrap gap-1">
                       {t.attachments.map((f, j) => (
                         <li key={`${f.name}-${j}`} className="rounded bg-slate-700 px-1.5 py-0.5 text-xs text-slate-100">
-                          <span aria-hidden>📎 </span>{f.name}
+                          {isPdfFile({ filename: f.name })
+                            ? <PdfFileName filename={f.name} />
+                            : <><span aria-hidden>📎 </span>{f.name}</>}
                         </li>
                       ))}
                     </ul>

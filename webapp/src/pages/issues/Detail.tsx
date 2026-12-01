@@ -1,3 +1,5 @@
+import { PdfFileIcon } from "../../components/PdfFileName";
+import { isPdfFile } from "../../lib/pdfFile";
 import { ask } from "../../lib/dialogs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
@@ -690,7 +692,9 @@ export function IssueDetail() {
                       />
                     ) : (
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50 text-[10px] uppercase text-slate-400">
-                        {(att.filename.split(".").pop() ?? "file").slice(0, 4)}
+                        {isPdfFile({ filename: att.filename, mimeType: att.mime_type })
+                        ? <PdfFileIcon className="h-7 w-6" />
+                        : (att.filename.split(".").pop() ?? "file").slice(0, 4)}
                       </span>
                     )}
                     <span className="min-w-0 flex-1 truncate">
