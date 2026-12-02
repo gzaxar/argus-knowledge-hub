@@ -28,8 +28,9 @@ def test_source_paragraph_wrapped_table_image_is_kept():
 def test_raw_html_images_in_table_body_and_header_are_kept():
     body = storage_to_markdown('<table><thead><tr><th><img src="/v1/attachments/header" alt="Header"/></th></tr></thead>'
                                '<tbody><tr><td><p><img src="/v1/attachments/body" alt="Body"/></p></td></tr></tbody></table>')
-    assert '![Header](/v1/attachments/header)' in body
-    assert '![Body](/v1/attachments/body)' in body
+    assert 'src="/v1/attachments/header"' in body
+    assert 'src="/v1/attachments/body"' in body
+    assert 'argus-rich-bg-f0f0f0' in body
 
 
 def test_external_confluence_image_inside_table_keeps_url():
