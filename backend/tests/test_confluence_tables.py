@@ -10,11 +10,14 @@ class TableTests(unittest.TestCase):
         protected, slots = protect_complex_tables(source, panels, contents)
         return restore_complex_tables(protected, slots), slots
 
-    def test_simple_parameter_table_stays_markdown_candidate(self):
+    def test_header_table_retains_default_confluence_background(self):
         source = '<table><tr><th>Setting</th><th>Value</th></tr><tr><td>Range</td><td>50 V</td></tr></table>'
         protected, slots = protect_complex_tables(source)
-        self.assertEqual(protected, source)
-        self.assertEqual(slots, {})
+        self.assertEqual(len(slots), 1)
+        rendered = restore_complex_tables(protected, slots)
+        self.assertEqual(rendered.count("argus-rich-bg-f0f0f0"), 2)
+        self.assertIn("Setting", rendered)
+        self.assertIn("50 V", rendered)
 
     def test_simple_image_table_keeps_previous_conversion_path(self):
         source = '<table><tr><td><p><img src="/v1/attachments/image" alt="Figure 1"/></p><p>Caption</p></td></tr></table>'
