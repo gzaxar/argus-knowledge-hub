@@ -1,3 +1,5 @@
+import { NumberedCodeBlock } from "./NumberedCodeBlock";
+import { codeBlockText, markBlockCode } from "../lib/codeBlockLines";
 import { PdfFileName, pdfLinkText } from "./PdfFileName";
 import { isPdfFile } from "../lib/pdfFile";
 import { headingAnchors } from "../lib/markdownHeadingAnchors";
@@ -66,7 +68,7 @@ export function MarkdownView({
       style={{ minWidth: 0, maxWidth: "100%", overflowWrap: "anywhere", wordBreak: "normal" }}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema], fitConfluenceRichTables, headingAnchors]}
+        rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema], fitConfluenceRichTables, markBlockCode, headingAnchors]}
         components={{
           div: ({ className: panelClass, children, id }) => {
             const style = confluencePanelStyle(panelClass);
@@ -145,7 +147,8 @@ export function MarkdownView({
             </blockquote>
           ),
           code: ({ className: lang, children, ...props }) => {
-            const inline = !String(lang ?? "").startsWith("language-");
+            const inline = !String(lang ?? "").startsWith("language-") &&
+              !String(lang ?? "").split(/\s+/).includes("argus-block-code");
             if (inline) {
               const target = codeLink?.(String(children ?? "").trim());
               if (target) {
@@ -171,13 +174,9 @@ export function MarkdownView({
               </code>
             );
           },
-          // A fenced block without a language arrives as "inline" code: inside a block it must not take the
-          // inline span's light background, or every line of a MAD-X deck shows as a pale bar.
-          pre: ({ children }) => (
-            <pre className="my-3 max-w-full overflow-x-auto rounded bg-slate-900 p-3 text-slate-100 [&_code]:rounded-none [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs [&_code]:text-slate-100"
-              style={{ minWidth: 0, maxWidth: "100%", overflowWrap: "normal", wordBreak: "normal", whiteSpace: "pre" }}>
-              {children}
-            </pre>
+          // Code text and line numbers remain separate; both use the same fixed line height.
+          pre: ({ children, node }) => (
+            <NumberedCodeBlock source={codeBlockText(node)}>{children}</NumberedCodeBlock>
           ),
           // Wide tables scroll inside their own box rather than pushing the
           // page sideways — a parameter table is usually the widest thing
