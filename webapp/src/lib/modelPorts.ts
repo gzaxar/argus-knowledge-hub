@@ -58,3 +58,34 @@ export function portsFromModel(components: unknown): PortChoice[] {
   }
   return out.map((p) => Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) as PortChoice);
 }
+
+/** What a unit takes from its Product model, for the fields its type has (`keys`): the number of its data ports
+ *  (management ones apart), whether it is managed (a management port or a console), whether it supplies PoE (a
+ *  port that powers), and any attribute both records name alike and that belongs to every unit of the model (its
+ *  height, depth, airflow…) — never what is the unit's own (serial, inventory number, address, firmware, dates). */
+export function valuesFromModel(model: Record<string, unknown>, keys: Set<string>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  let c: Record<string, Component[]> | null = null;
+  try {
+    const raw = model.components;
+    c = typeof raw === "string" ? JSON.parse(raw) : (raw as Record<string, Component[]> | null) ?? null;
+  } catch {
+    c = null;
+  }
+  const put = (names: string[], value: unknown) => {
+    for (const n of names) if (keys.has(n)) out[n] = value;
+  };
+  if (c && typeof c === "object") {
+    const physical = (c.interfaces ?? []).filter((i) => !VIRTUAL.has(String(i.type ?? "")));
+    const data = physical.filter((i) => !i.mgmt_only);
+    if (data.length) put(["n_ports", "port_count", "number_of_ports", "ports_count"], data.length);
+    if (physical.some((i) => i.mgmt_only) || (c.console_ports ?? []).length)
+      put(["is_managed", "managed"], true);
+    if (physical.some((i) => String(i.poe_mode ?? "").toLowerCase() === "pse")) put(["supports_poe", "poe"], true);
+  }
+  const own = /serial|inventory|mac|^ip|_ip$|address|host|fqdn|firmware|url|link|_on$|date|warranty|condition|spare|name|key|vendor_ref|components|source_notes|port_summary|^model|^manufacturer|^vendor$/;
+  for (const [k, v] of Object.entries(model)) {
+    if (keys.has(k) && !(k in out) && !own.test(k) && v !== null && v !== undefined && v !== "") out[k] = v;
+  }
+  return out;
+}

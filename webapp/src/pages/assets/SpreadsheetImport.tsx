@@ -17,6 +17,7 @@ import {
   type SheetTarget,
 } from "../../api/client";
 import { Card } from "../../components/hub/ui";
+import { AiWorking } from "../../components/AiOrb";
 
 const NEW_KINDS = ["string", "text", "integer", "float", "boolean", "date", "datetime", "enumeration"];
 const KIND_LABEL: Record<string, string> = {
@@ -342,7 +343,7 @@ export function SpreadsheetImportPage() {
                 Proposed by {plan.target.source === "ai" ? "the AI" : "the rules"}: {plan.target.reason}
               </p>
             )}
-            {analyse.isPending && <p className="text-xs text-slate-400">Proposing the columns for this type…</p>}
+            <AiWorking active={analyse.isPending} state={useAi ? "thinking" : "reading"} label="Proposing the columns for this type" />
           </div>
         </Card>
       )}

@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { aiApi, problemText, webImportApi, type WebFolderImported, type WebFolderPreview } from "../api/client";
+import { AiWorking } from "./AiOrb";
 
 const MAX_SUGGESTED = 20;
 
@@ -127,6 +128,8 @@ export function WebFolderImport({ documentTypeUid, confidentiality, authorityLev
             {run.isPending ? (suggesting ? "Importing, with the assistant…" : "Importing…")
               : `Import ${chosen.size} document${chosen.size === 1 ? "" : "s"}`}
           </button>
+          <AiWorking active={run.isPending && !!suggesting} state="reading" label="Importing, with the assistant reading each page"
+                     slowAfter={60} />
           {run.isError && <p className="text-rose-700">{problemText(run.error)}</p>}
         </div>
       )}

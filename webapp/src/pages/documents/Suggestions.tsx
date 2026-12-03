@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { aiApi } from "../../api/client";
 import { useCurrentWorkspaceId } from "../../api/useCurrentWorkspaceId";
+import { AiWorking } from "../../components/AiOrb";
 
 /** Types a model proposed, for a person to accept or reject.
  *
@@ -124,12 +125,9 @@ export function DocumentSuggestions() {
         </div>
       </div>
 
-      {run.isPending && (
-        <p className="mt-3 text-sm text-slate-500">
-          Reading the documents — about a second each.
-          {progress && ` ${progress.seen} looked at, ${progress.proposed} proposed so far.`}
-        </p>
-      )}
+      <AiWorking active={run.isPending} state="reading" size="md" className="mt-3" slowAfter={120}
+                 label="Reading the documents — about a second each"
+                 hint={progress ? `${progress.seen} looked at, ${progress.proposed} proposed so far` : undefined} />
 
       {run.data && (
         <p className="mt-3 rounded border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">

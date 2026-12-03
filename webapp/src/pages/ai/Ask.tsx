@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { aiApi, ApiError, streamChat, type ChatAttachment } from "../../api/client";
 import type { AskAction, AskMessage, AskStep, ChatEvent } from "../../api/types";
+import { AiOrb } from "../../components/AiOrb";
 import { MarkdownView } from "../../components/MarkdownView";
 import { useCurrentWorkspaceId } from "../../api/useCurrentWorkspaceId";
 
@@ -398,8 +399,8 @@ function AssistantTurn({ turn, actions, conversationId, answerIndex, onRetry }: 
       )}
       {working && (
         <div className="px-4 py-2 text-xs text-slate-500">
-          <Spinner />{" "}
-          {turn.thinking ? "Thinking" : turn.steps.some((s) => s.running) ? "Looking it up" : "Starting"}…
+          <AiOrb state={turn.thinking ? "thinking" : turn.steps.some((s) => s.running) ? "looking" : "starting"}
+                 slowAfter={45} testid="ask-orb" />
           {turn.thinking && (
             <button type="button" onClick={() => setShowThinking((v) => !v)} className="ml-2 underline">
               {showThinking ? "hide reasoning" : "show reasoning"}
@@ -415,6 +416,7 @@ function AssistantTurn({ turn, actions, conversationId, answerIndex, onRetry }: 
       {turn.content && (
         <div className="px-4 py-3">
           <MarkdownView markdown={linkPlainCodes(turn.content, links)} codeLink={(t) => links.get(t)} />
+          {turn.live && <AiOrb state="writing" className="mt-2" slowAfter={600} testid="ask-orb-writing" />}
         </div>
       )}
       {onPlan.length > 0 && (
@@ -751,7 +753,7 @@ export function Ask() {
                           className="ml-1 text-slate-400 hover:text-rose-600">✕</button>
                 </li>
               ))}
-              {reading && <li className="px-2 py-1 text-xs text-slate-500">Reading the file…</li>}
+              {reading && <li className="px-2 py-1"><AiOrb state="reading" label="Reading the file" /></li>}
             </ul>
           )}
           <div className="mx-auto flex max-w-3xl items-end gap-2">

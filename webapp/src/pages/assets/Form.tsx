@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { assetsApi, intakeApi, schemasApi, type AssistResult } from "../../api/client";
 import { useCurrentWorkspaceId } from "../../api/useCurrentWorkspaceId";
-import { AttributeFields } from "../../components/AttributeFields";
+import { AttributeFields, empty } from "../../components/AttributeFields";
 import { finalFor, GuidedEntry } from "../../components/GuidedEntry";
 import { emptyAddress, emptyPort, fromProposals, macLooksRight, NetworkPortSection } from "../../components/NetworkPortSection";
 import { portBody, ProposedPorts, type PortChoice } from "../../components/ProposedPorts";
-import { portsFromModel } from "../../lib/modelPorts";
+import { portsFromModel, valuesFromModel } from "../../lib/modelPorts";
 import type { PortAttributes } from "../../api/client";
 import { SchemaBrowser, subtree } from "../../components/SchemaBrowser";
 import { SchemaPicker } from "../../components/SchemaPicker";
@@ -114,6 +114,8 @@ export function AssetForm() {
   const attrDefs = effectiveAttributes(schema, schemas.data);
   // A Product model chosen fills what is recorded beside it — manufacturer and model as written — where empty.
   // A new unit is offered the ports its model's components list, unless a file already gave them.
+  const modelGave = useRef<Record<string, unknown>>({});
+  const [fromModel, setFromModel] = useState<{ name: string; fields: string[] } | null>(null);
   const fillRecorded = (modelUid: string) => {
     const keys = new Set(attrDefs.map((a) => a.key ?? a.name));
     assetsApi.get(modelUid).then((m) => {
@@ -123,14 +125,43 @@ export function AssetForm() {
         setPorts(offered);
         setPortsFrom(offered.length ? "model" : null);
       }
-      if (!keys.has("manufacturer") && !keys.has("model")) return;
-      setAttributes((prev) => ({
-        ...prev,
-        ...(keys.has("manufacturer") && !prev.manufacturer && a.vendor ? { manufacturer: a.vendor } : {}),
-        ...(keys.has("model") && !prev.model && (a.model_code || m.name) ? { model: a.model_code ?? m.name } : {}),
-      }));
+      // What the model says of every unit of it (number of ports, managed, PoE, height…), into the fields still
+      // empty — or still holding what the previous model gave, so choosing another model follows it.
+      const offered = valuesFromModel(a, keys);
+      setAttributes((prev) => {
+        const next = { ...prev };
+        const given: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(offered)) {
+          if (empty(prev[k]) || (k in modelGave.current && prev[k] === modelGave.current[k])) {
+            next[k] = v;
+            given[k] = v;
+          }
+        }
+        if (keys.has("manufacturer") && !prev.manufacturer && a.vendor) next.manufacturer = a.vendor;
+        if (keys.has("model") && !prev.model && (a.model_code || m.name)) next.model = a.model_code ?? m.name;
+        modelGave.current = given;
+        setFromModel({ name: m.name, fields: Object.keys(given) });
+        return next;
+      });
     }).catch(() => undefined);
   };
+  // A model chosen — by hand, or by "Fill the form" — fills what it says; the model a record already had when it
+  // was opened for editing changes nothing.
+  const lastModel = useRef<unknown>(undefined);
+  const pm = attributes.product_model;
+  useEffect(() => {
+    if (!schemaUid || (isEditing && !existing.data)) return;
+    if (lastModel.current === undefined) {
+      lastModel.current = isEditing
+        ? ((existing.data?.attributes ?? {}) as Record<string, unknown>).product_model ?? null : null;
+      if (isEditing) return;
+    }
+    if (pm === lastModel.current) return;
+    lastModel.current = pm ?? null;
+    if (typeof pm === "string" && pm) fillRecorded(pm);
+    else setFromModel(null);
+  }, [pm, schemaUid, attrDefs.length, existing.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // What a blank key becomes, from the workspace's key pattern.
   const nextKey = useQuery({
     queryKey: ["asset-next-key", schemaUid],
@@ -303,8 +334,14 @@ export function AssetForm() {
             <div className="mt-2 rounded border border-slate-200 p-3">
               <AttributeFields attrs={oneVendorField(attrDefs, attributes, "form")} values={attributes} onChange={(k, v) => {
                 setAttributes((prev) => ({ ...prev, [k]: v }));
-                if (k === "product_model" && typeof v === "string" && v) fillRecorded(v);
               }} />
+              {fromModel && fromModel.fields.length > 0 && !empty(attributes.product_model) && (
+                <p className="mt-2 text-xs text-slate-500" data-testid="from-model">
+                  From {fromModel.name}:{" "}
+                  {fromModel.fields.map((f) => attrDefs.find((d) => (d.key ?? d.name) === f)?.name ?? f).join(", ")} —
+                  change any of them if this unit differs.
+                </p>
+              )}
             </div>
           </div>
         )}

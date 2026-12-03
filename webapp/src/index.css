@@ -43,3 +43,53 @@ body,
     min-width: 24px;
   }
 }
+
+/* The AI at work (components/AiOrb.tsx): one orb, its colour and motion by what the AI is doing. */
+.ai-orb {
+  --orb: #6366f1;
+  --orb-glow: rgba(99, 102, 241, 0.45);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 32% 30%, #ffffff 0%, var(--orb) 55%, color-mix(in srgb, var(--orb) 70%, #0f172a) 100%);
+  box-shadow: 0 0 0 0 var(--orb-glow);
+  color: white;
+}
+.ai-orb::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  border: 2px solid var(--orb-glow);
+  opacity: 0;
+}
+.ai-orb__mark { font-size: 0.6rem; font-weight: 700; line-height: 1; }
+.ai-orb--starting { --orb: #818cf8; --orb-glow: rgba(129, 140, 248, 0.35); animation: ai-orb-breathe 2.4s ease-in-out infinite; }
+.ai-orb--reading  { --orb: #4f46e5; --orb-glow: rgba(79, 70, 229, 0.45);  animation: ai-orb-breathe 1.8s ease-in-out infinite, ai-orb-sheen 3s linear infinite; }
+.ai-orb--looking  { --orb: #0284c7; --orb-glow: rgba(2, 132, 199, 0.5); animation: ai-orb-breathe 1.6s ease-in-out infinite; }
+.ai-orb--looking::after { animation: ai-orb-ripple 1.6s ease-out infinite; }
+.ai-orb--thinking { --orb: #7c3aed; --orb-glow: rgba(124, 58, 237, 0.5); animation: ai-orb-breathe 1s ease-in-out infinite; }
+.ai-orb--writing  { --orb: #059669; --orb-glow: rgba(5, 150, 105, 0.45); animation: ai-orb-breathe 1.4s ease-in-out infinite, ai-orb-sheen 1.6s linear infinite; }
+.ai-orb--slow     { --orb: #d97706; --orb-glow: rgba(217, 119, 6, 0.45);  animation: ai-orb-breathe 2.8s ease-in-out infinite; }
+.ai-orb--slow::after { animation: ai-orb-ripple 2.8s ease-out infinite; }
+.ai-orb--done     { --orb: #059669; }
+.ai-orb--error    { --orb: #dc2626; }
+
+@keyframes ai-orb-breathe {
+  0%, 100% { transform: scale(0.88); box-shadow: 0 0 0 0 var(--orb-glow); }
+  50%      { transform: scale(1.05); box-shadow: 0 0 10px 3px var(--orb-glow); }
+}
+@keyframes ai-orb-sheen {
+  from { filter: hue-rotate(0deg) brightness(1); }
+  50%  { filter: hue-rotate(18deg) brightness(1.15); }
+  to   { filter: hue-rotate(0deg) brightness(1); }
+}
+@keyframes ai-orb-ripple {
+  0%   { transform: scale(0.8); opacity: 0.8; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-orb, .ai-orb::after { animation: none !important; }
+}

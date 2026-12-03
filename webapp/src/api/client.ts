@@ -3696,7 +3696,8 @@ export interface Census {
     values: Record<string, unknown>;
     candidates: { uid: string; key: string | null; name: string; why: string }[];
     note?: string | null;
-    seen?: { photo: string; face: string; units: CensusSeenUnit[]; note?: string | null; taken: number[] };
+    seen?: { photo: string; face: string; units: CensusSeenUnit[]; note?: string | null; taken: number[];
+             hint?: string | null; evidence?: string | null };
     record: { uid: string; key: string | null; name: string; units: number } | null;
   };
   items: CensusItem[];
@@ -3720,9 +3721,10 @@ export const censusApi = {
     "/v1/rack-census"),
   get: (uid: string) => request<Census>(census(uid)),
   abandon: (uid: string) => request<Census>(census(uid), { method: "DELETE" }),
-  photo: (uid: string, role: "rack_front" | "rack_rear" | "device" | "label", file: File, item?: string) =>
+  /** `hint`: what the person says about the photo ("a rack with 11 switches"), a guide to its reading. */
+  photo: (uid: string, role: "rack_front" | "rack_rear" | "device" | "label", file: File, item?: string, hint?: string) =>
     upload<{ photo: string; item?: string; reading: { note?: string | null }; survey: Census }>(
-      census(uid, "/photos"), { role, item: item ?? "", file }),
+      census(uid, "/photos"), { role, item: item ?? "", file, hint: hint ?? "" }),
   takeSeen: (uid: string, body: { units?: number[]; top_u?: number; use?: boolean; rack?: boolean }) =>
     request<Census>(census(uid, "/seen"), { method: "POST", body: json(body) }),
   setRack: (uid: string, body: { existing?: string; values?: Record<string, unknown> }) =>

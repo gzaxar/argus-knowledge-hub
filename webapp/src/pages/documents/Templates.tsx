@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { problemText, reshapeApi, schemasApi, templatesApi } from "../../api/client";
 import type { ReshapeResult, TemplateListing, TemplateProblem } from "../../api/types";
 import { MarkdownView } from "../../components/MarkdownView";
+import { AiWorking } from "../../components/AiOrb";
 
 const SCOPE: Record<string, { label: string; tone: string }> = {
   official: { label: "official", tone: "bg-slate-100 text-slate-700" },
@@ -268,6 +269,7 @@ function TryTemplate({ source, documentType, disabled }: { source: string; docum
               className="rounded border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-40">
         {run.isPending ? "Trying…" : "Try (nothing saved)"}
       </button>
+      <AiWorking active={run.isPending} state="writing" label="Trying the template on the sample" slowAfter={60} />
       {run.isError && <p className="text-xs text-rose-700">{problemText(run.error)}</p>}
       {out && (
         <div className="rounded border border-slate-200 bg-white p-3">

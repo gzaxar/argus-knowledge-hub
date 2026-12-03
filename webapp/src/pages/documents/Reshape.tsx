@@ -8,6 +8,7 @@ import { MarkdownEditor } from "../../components/MarkdownEditor";
 import { WorkspaceScopeBanner } from "../../components/WorkspaceScopeBanner";
 import { daySections, type DaySection } from "../../lib/daySections";
 import { withTitle } from "../../lib/headingTitle";
+import { AiWorking } from "../../components/AiOrb";
 
 const KINDS: { id: ReshapeSource["kind"]; label: string }[] = [
   { id: "paste", label: "Notes or a transcript" },
@@ -284,6 +285,8 @@ export function DocumentReshape() {
               {preview.isPending ? "Reading the text…" : result ? "Preview again" : "Preview"}
             </button>
           )}
+          <AiWorking active={preview.isPending} state="writing" label="Rewriting the text with the template"
+                     hint="a long text can take a few minutes" slowAfter={60} />
           {preview.isError && <p className="text-xs text-rose-700">{problemText(preview.error)}</p>}
         </div>
       </section>

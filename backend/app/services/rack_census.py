@@ -128,7 +128,8 @@ def _proposal(field: dict, source: str) -> dict:
             "evidence": field.get("evidence"), "grounded": bool(field.get("grounded")), "source": source}
 
 
-def read_photo(db: Session, workspace_id: str, actor: str, image: bytes, mime: str, *, rack: bool = False) -> dict:
+def read_photo(db: Session, workspace_id: str, actor: str, image: bytes, mime: str, *, rack: bool = False,
+               hint: Optional[str] = None) -> dict:
     """What the configured vision model reads on a photo, as proposals by field; {} with a note when there is no
     vision model (then everything is typed) or the reading fails. Never a value that was not read."""
     from fastapi import HTTPException
@@ -149,8 +150,8 @@ def read_photo(db: Session, workspace_id: str, actor: str, image: bytes, mime: s
         if t is not None:
             draft["schema_uid"] = t.uid
     try:
-        out = assist.assist_asset(db, workspace_id, actor, ep, image=image, mime_type=mime or "image/jpeg",
-                                  draft=draft, profile_id=profile_id)
+        out = assist.assist_asset(db, workspace_id, actor, ep, text=hint or "", image=image,
+                                  mime_type=mime or "image/jpeg", draft=draft, profile_id=profile_id)
     except LLMError as e:
         return {"proposals": {}, "note": f"The photo could not be read ({e}). Fill in what you see."}
     fields = out.get("fields") or {}
@@ -197,6 +198,36 @@ UNITS_SYSTEM = (
     "never guess a name, a serial number or a number. Units that look the same are listed one by one.\n"
 )
 MAX_SEEN = 60
+MAX_HINT = 1000
+
+
+def _hint(hint: Optional[str]) -> Optional[str]:
+    """What the person says about the photo, at most MAX_HINT characters; None when they say nothing."""
+    t = " ".join((hint or "").split())
+    return t[:MAX_HINT] or None
+
+
+def _brand_only(label: str, maker: Optional[str], model: Optional[str]) -> bool:
+    """Whether a "label" read on a unit only repeats its maker or model ("Brilliance Single Pass" on a Libera
+    Brilliance Single Pass): then it names the product, not the unit, and every unit of the rack would get it."""
+    words = lambda t: {w for w in "".join(ch.lower() if ch.isalnum() else " " for ch in t).split()}
+    said = words(f"{maker or ''} {model or ''}")
+    return bool(said) and words(label) <= said
+
+
+def units_prompt(types: list[str], hint: Optional[str]) -> str:
+    """The request for the units on a photo of the whole rack: the types to choose from and, when the person said
+    something about the photo, what they said — a guide to what to look for, never a reason to list what is not
+    seen."""
+    user = "Types: " + ", ".join(types) + "\n\n"
+    if hint:
+        user += ("The person who took the photo says about it (a guide, for instance how many units there are or "
+                 "what they are; list only what you see, and if you count a different number of units say so in "
+                 "the rack's evidence. When it names units of different kinds, give each kind to the units whose "
+                 "front panels look like it — the odd one out is the one whose face differs — and never to a "
+                 "position chosen only to make the count match; if no face tells them apart, give those units a "
+                 "low confidence and say so): \"" + hint.replace('"', "'") + "\"\n\n")
+    return user + "List the units in this rack, from the top down."
 
 
 def _int(v, lo: int, hi: int) -> Optional[int]:
@@ -207,11 +238,11 @@ def _int(v, lo: int, hi: int) -> Optional[int]:
     return n if lo <= n <= hi else None
 
 
-def _text(v) -> Optional[str]:
+def _text(v, limit: int = 120) -> Optional[str]:
     if v is None:
         return None
     t = str(v).strip()
-    return t[:120] if t and t.lower() not in ("null", "none", "unknown", "n/a", "-", "?") else None
+    return t[:limit] if t and t.lower() not in ("null", "none", "unknown", "n/a", "-", "?") else None
 
 
 UNITS_SIDE = 3072
@@ -236,7 +267,8 @@ def _smaller(image: bytes, mime: str) -> tuple[bytes, str]:
         return image, mime
 
 
-def start_units_reading(db: Session, workspace_id: str, image: bytes, mime: str) -> Optional[dict]:
+def start_units_reading(db: Session, workspace_id: str, image: bytes, mime: str,
+                        hint: Optional[str] = None) -> Optional[dict]:
     """Ask the vision model for the units on a photo of the whole rack, in the background (it can take a minute or
     two, as long as the photo's own reading, which goes on meanwhile); None when there is no vision model."""
     import hashlib
@@ -255,7 +287,7 @@ def start_units_reading(db: Session, workspace_id: str, image: bytes, mime: str)
         return None
     types = [s.name for s in assist._visible_types(db, workspace_id, "objects")
              if s.name not in racks.RACK_TYPES and s.name not in racks.NOT_MOUNTED][:400]
-    user = "Types: " + ", ".join(types) + "\n\nList the units in this rack, from the top down."
+    user = units_prompt(types, _hint(hint))
     picture, kind = _smaller(image, mime or "image/jpeg")
     pool = ThreadPoolExecutor(max_workers=1)
     # A whole rack is a long answer: it may take longer than the usual wait (the ingress waits up to ten minutes).
@@ -296,16 +328,19 @@ def read_units(db: Session, workspace_id: str, actor: str, image: bytes, mime: s
             continue
         kind = _text(u.get("kind"))
         conf = u.get("confidence")
+        maker, model, label = _text(u.get("manufacturer")), _text(u.get("model")), _text(u.get("label"))
+        if label and _brand_only(label, maker, model):
+            label = None        # the product's name printed on every front panel, not this unit's own name
         units.append({
             "kind": kind, "type": by_name.get((kind or "").lower()),
-            "manufacturer": _text(u.get("manufacturer")), "model": _text(u.get("model")), "label": _text(u.get("label")),
+            "manufacturer": maker, "model": model, "label": label,
             "height_u": _int(u.get("height_u"), 1, 20), "gap_above_u": _int(u.get("gap_above_u"), 0, 59) or 0,
             "start_u": _int(u.get("start_u"), 1, 60),
             "confidence": max(0.0, min(1.0, float(conf))) if isinstance(conf, (int, float)) else None,
             "evidence": _text(u.get("evidence"))})
     r = data.get("rack") if isinstance(data.get("rack"), dict) else {}
     rack = {"label": _text(r.get("label")), "total_units": _int(r.get("total_units"), 1, 60),
-            "evidence": _text(r.get("evidence"))}
+            "evidence": _text(r.get("evidence"), 800)}
     run = assist._record(db, workspace_id, actor, "asset", ep, input_refs=refs, hashes=hashes, redactions={},
                          output={"units": units, "rack": rack}, validations=[], outcome="proposed" if units else "draft_only",
                          error=None, started=started, model=ep.vision_model, profile_id=profile_id,
@@ -410,15 +445,22 @@ def take_seen(db: Session, workspace_id: str, uid: str, *, units: Optional[list[
 
 
 def _catalogue(db: Session, workspace_id: str, manufacturer: Optional[str], model: Optional[str]) -> Optional[Asset]:
-    """The product model a manufacturer and model name designate, if the catalogue has exactly one."""
+    """The product model a manufacturer and model name designate, if the catalogue has exactly one: this workspace's
+    own or a global one (the shared catalogue — "Libera Brilliance" is recorded once, for every workspace). Among
+    several, the one named exactly so, then this workspace's own."""
     if not model:
         return None
-    text = f"%{model.strip()}%"
+    m = model.strip()
     rows = list(db.scalars(select(Asset).where(
-        Asset.workspace_id == workspace_id, Asset.type == "Product Model", Asset.deleted_at.is_(None),
-        or_(Asset.attributes["model_code"].astext.ilike(model.strip()), Asset.name.ilike(text))).limit(5)))
+        or_(Asset.workspace_id == workspace_id, Asset.is_global.is_(True)),
+        Asset.type == "Product Model", Asset.deleted_at.is_(None),
+        or_(Asset.attributes["model_code"].astext.ilike(m), Asset.name.ilike(f"%{m}%"))).limit(10)))
     if manufacturer and len(rows) > 1:
         rows = [r for r in rows if manufacturer.lower() in f"{r.name} {(r.attributes or {}).get('vendor', '')}".lower()]
+    for narrower in (lambda r: r.name.lower() == m.lower() or str((r.attributes or {}).get("model_code") or "").lower() == m.lower(),
+                     lambda r: r.workspace_id == workspace_id):
+        if len(rows) > 1 and any(narrower(r) for r in rows):
+            rows = [r for r in rows if narrower(r)]
     return rows[0] if len(rows) == 1 else None
 
 
@@ -511,16 +553,18 @@ def _rack_candidates(db: Session, workspace_id: str, d: dict) -> list[dict]:
 
 
 def add_photo(db: Session, workspace_id: str, actor: str, uid: str, role: str, content: bytes, filename: str,
-              mime: str, item_id: Optional[str] = None) -> dict:
-    """A photo of the rack (front, rear), of a unit (a new item, or another view of one) or of its label."""
+              mime: str, item_id: Optional[str] = None, hint: Optional[str] = None) -> dict:
+    """A photo of the rack (front, rear), of a unit (a new item, or another view of one) or of its label. `hint`: what
+    the person says about the photo ("a rack with 11 switches"), given to the model as a guide to its reading."""
     if role not in ROLES:
         raise CensusError(f"a photo is one of: {', '.join(ROLES)}")
     c = _open(db, workspace_id, uid)
     d = _data(c)
     photo = _store(db, workspace_id, actor, content, filename, mime)
+    hint = _hint(hint)
     if role.startswith("rack_"):
-        job = start_units_reading(db, workspace_id, content, mime)      # both readings at once
-        reading = read_photo(db, workspace_id, actor, content, mime, rack=True)
+        job = start_units_reading(db, workspace_id, content, mime, hint=hint)      # both readings at once
+        reading = read_photo(db, workspace_id, actor, content, mime, rack=True, hint=hint)
         d["rack"]["photos"].append({"uid": photo, "role": role})
         for k, v in reading["proposals"].items():
             d["rack"]["proposals"].setdefault(k, v)
@@ -529,7 +573,9 @@ def add_photo(db: Session, workspace_id: str, actor: str, uid: str, role: str, c
         if seen["units"] or not (d["rack"].get("seen") or {}).get("units"):
             d["rack"]["seen"] = {"photo": photo, "face": "rear" if role == "rack_rear" else "front",
                                  "units": seen["units"], "note": seen.get("note"), "taken": [],
-                                 "run_id": seen.get("run_id")}
+                                 "run_id": seen.get("run_id"), "hint": hint,
+                                 # What the model says it saw on the rack: with a hint, where its count differs.
+                                 "evidence": (seen.get("rack") or {}).get("evidence")}
         r = seen.get("rack") or {}
         if r.get("label"):
             d["rack"]["proposals"].setdefault("name", {"value": r["label"], "confidence": 0.8, "grounded": True,
@@ -549,7 +595,7 @@ def add_photo(db: Session, workspace_id: str, actor: str, uid: str, role: str, c
         item = {"id": str(uuid.uuid4())[:8], "photos": [], "proposals": {}, "values": {}, "decision": None,
                 "asset_uid": None, "created_at": now().isoformat()}
         d["items"].append(item)
-    reading = read_photo(db, workspace_id, actor, content, mime)
+    reading = read_photo(db, workspace_id, actor, content, mime, hint=hint)
     item["photos"].append({"uid": photo, "role": role})
     for k, v in reading["proposals"].items():
         old = item["proposals"].get(k)

@@ -24,7 +24,12 @@ Appears when the workspace's AI endpoint is set up (*AI endpoint*).
 
 1. Write what you know, in your own words and any language ("Agilent ion pump VacIon Plus 75, serial
    77120, in the gun area"), or use **Add a photo or file**: a nameplate photo, a PDF datasheet, a Word
-   or Excel file, an email.
+   or Excel file, an email. The file waits beside the description: write what it shows, if you like, naming the
+   product when you know it ("a rack with 11 Libera Brilliance Single Pass", "the nameplate of the gun's ion pump"), and **Fill the form** reads the two
+   together — the words guide the reading.
+   **A rack?** When the description speaks of a rack, or the photo is read as one, **Open the rack builder with
+   this photo** starts a *rack survey* with it: the units on the photo are read top down, guided by what you
+   wrote, and the rack and each unit are made from them once you have checked them (see *Survey a rack*).
 2. ARGUS shows **suggestions**, each with how sure it is and the words or page it was read from.
 3. Press **Use** on the ones you want, or use all of them in empty fields. Nothing you typed is
    overwritten, and nothing is saved until you save the form.
