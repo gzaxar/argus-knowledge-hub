@@ -1,3 +1,7 @@
+import { NumberedCodeBlock } from "./NumberedCodeBlock";
+import { codeBlockText, markBlockCode } from "../lib/codeBlockLines";
+import { PdfFileName, pdfLinkText } from "./PdfFileName";
+import { isPdfFile } from "../lib/pdfFile";
 import { headingAnchors } from "../lib/markdownHeadingAnchors";
 import { confluencePanelStyle } from "../lib/confluencePanelPresentation";
 import { confluenceRichStyle, fitConfluenceRichTables, richCellSpan, richTableClass } from "../lib/confluenceRichTables";
@@ -58,10 +62,13 @@ export function MarkdownView({
   }
 
   return (
-    <div className={`markdown-body text-sm leading-relaxed text-slate-700 ${className}`}>
+    // Allow long identifiers and URLs to wrap without changing their text.
+    // Rich table cells override this with whole-word wrapping; pre blocks scroll.
+    <div className={`markdown-body min-w-0 max-w-full text-sm leading-relaxed text-slate-700 ${className}`}
+      style={{ minWidth: 0, maxWidth: "100%", overflowWrap: "anywhere", wordBreak: "normal" }}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema], fitConfluenceRichTables, headingAnchors]}
+        rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema], fitConfluenceRichTables, markBlockCode, headingAnchors]}
         components={{
           div: ({ className: panelClass, children, id }) => {
             const style = confluencePanelStyle(panelClass);
@@ -96,10 +103,16 @@ export function MarkdownView({
           u: ({ children, className: richClass }) => <u className={richClass} style={confluenceRichStyle(richClass)}>{children}</u>,
           s: ({ children, className: richClass }) => <s className={richClass} style={confluenceRichStyle(richClass)}>{children}</s>,
           del: ({ children, className: richClass }) => <del className={richClass} style={confluenceRichStyle(richClass)}>{children}</del>,
-          a: ({ href, children }) =>
+          a: ({ href, children }) => {
+            const filename = pdfLinkText(children);
+            const pdf = isPdfFile({ filename, href });
+            const content = <PdfFileName filename={filename} href={href}>{children}</PdfFileName>;
+            const linkClass = pdf
+              ? "no-underline hover:underline"
+              : "text-indigo-600 underline decoration-indigo-300 underline-offset-2 hover:decoration-indigo-600";
             // A page of ARGUS itself (a record an answer cites, a file) opens here, like any other link in the app;
             // a file's API address opens its page, which reads it signed in (issue #18).
-            href?.startsWith("#") ? (
+            return href?.startsWith("#") ? (
               <a href={href} className="text-indigo-600 underline" onClick={(event) => {
                 let fragment: string;
                 try { fragment = decodeURIComponent(href.slice(1)); } catch { return; }
@@ -109,19 +122,20 @@ export function MarkdownView({
                 if (target) { event.preventDefault(); target.scrollIntoView({ behavior: "smooth", block: "start" }); }
               }}>{children}</a>
             ) : href && /^\/(assets|tickets|documents|attachments|v1\/attachments)\//.test(href) ? (
-              <Link to={href.replace(/^\/v1\/attachments\//, "/attachments/")} className="text-indigo-600 underline decoration-indigo-300 underline-offset-2 hover:decoration-indigo-600">
-                {children}
+              <Link to={href.replace(/^\/v1\/attachments\//, "/attachments/")} className={linkClass}>
+                {content}
               </Link>
             ) : (
             <a
               href={href}
               target="_blank"
               rel="noreferrer"
-              className="text-indigo-600 underline decoration-indigo-300 underline-offset-2 hover:decoration-indigo-600"
+              className={linkClass}
             >
-              {children}
+              {content}
             </a>
-            ),
+            );
+          },
           ul: ({ children }) => <ul className="my-2 list-disc space-y-1 pl-6">{children}</ul>,
           ol: ({ children }) => <ol className="my-2 list-decimal space-y-1 pl-6">{children}</ol>,
           li: ({ children }) => <li className="pl-0.5">{children}</li>,
@@ -133,7 +147,8 @@ export function MarkdownView({
             </blockquote>
           ),
           code: ({ className: lang, children, ...props }) => {
-            const inline = !String(lang ?? "").startsWith("language-");
+            const inline = !String(lang ?? "").startsWith("language-") &&
+              !String(lang ?? "").split(/\s+/).includes("argus-block-code");
             if (inline) {
               const target = codeLink?.(String(children ?? "").trim());
               if (target) {
@@ -159,12 +174,9 @@ export function MarkdownView({
               </code>
             );
           },
-          // A fenced block without a language arrives as "inline" code: inside a block it must not take the
-          // inline span's light background, or every line of a MAD-X deck shows as a pale bar.
-          pre: ({ children }) => (
-            <pre className="my-3 overflow-x-auto rounded bg-slate-900 p-3 text-slate-100 [&_code]:rounded-none [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs [&_code]:text-slate-100">
-              {children}
-            </pre>
+          // Code text and line numbers remain separate; both use the same fixed line height.
+          pre: ({ children, node }) => (
+            <NumberedCodeBlock source={codeBlockText(node)}>{children}</NumberedCodeBlock>
           ),
           // Wide tables scroll inside their own box rather than pushing the
           // page sideways — a parameter table is usually the widest thing
@@ -172,13 +184,14 @@ export function MarkdownView({
           table: ({ children, className: tableClass }) => {
             const rich = richTableClass(tableClass, "argus-confluence-rich-table");
             const nested = rich && richTableClass(tableClass, "argus-confluence-nested-table");
+            const natural = rich && richTableClass(tableClass, "argus-confluence-natural-table");
             // Nested port grids need content-based minimum column widths. A fixed
             // layout ignores later-row labels such as "Available" and lets whole
             // words paint outside their cells. Percentage columns remain hints;
             // auto layout can redistribute space while respecting those words.
-            const table = <table className={`w-full border-collapse text-sm ${tableClass ?? ""}`} style={nested ? { ...confluenceRichStyle(tableClass), tableLayout: "auto" } : confluenceRichStyle(tableClass)}>{children}</table>;
+            const table = <table className={`${natural ? "w-auto" : "w-full"} border-collapse text-sm ${tableClass ?? ""}`} style={nested ? { ...confluenceRichStyle(tableClass), tableLayout: "auto" } : confluenceRichStyle(tableClass)}>{children}</table>;
             if (nested) return table;
-            return <div className="my-3 overflow-x-auto rounded border border-slate-200">{table}</div>;
+            return <div className={`my-3 min-w-0 max-w-full overflow-x-auto rounded border border-slate-200 ${natural ? "mx-auto w-fit [&_p]:my-0" : ""}`}>{table}</div>;
           },
           thead: ({ children, className: richClass }) => <thead className={richTableClass(richClass, "argus-confluence-rich-node") ? richClass : "bg-slate-50"} style={confluenceRichStyle(richClass)}>{children}</thead>,
           tbody: ({ children, className: richClass }) => <tbody className={richClass} style={confluenceRichStyle(richClass)}>{children}</tbody>,

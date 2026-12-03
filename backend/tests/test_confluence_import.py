@@ -71,7 +71,8 @@ def test_tables_survive():
         "</tbody></table>"
     )
     assert "Parameter" in markdown and "1e-9 mbar" in markdown
-    assert "|" in markdown, "should be a markdown table, not flattened prose"
+    assert "argus-confluence-rich-table" in markdown
+    assert markdown.count("argus-rich-bg-f0f0f0") == 2
 
 
 def test_code_macro_keeps_its_content_and_language():

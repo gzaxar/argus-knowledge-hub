@@ -1,3 +1,4 @@
+import { PdfFileName } from "../../components/PdfFileName";
 import { ask, askText, notify } from "../../lib/dialogs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -344,7 +345,7 @@ export function DocumentDetail() {
   const doc = document.data;
 
   return (
-    <div className="max-w-4xl">
+    <div className="min-w-0 w-full max-w-4xl">
       {/* On a phone the actions go under the title instead of squeezing it and running off the edge. */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -585,7 +586,8 @@ export function DocumentDetail() {
               />
             </div>
           ) : typeof viewed.attributes?.argus_summary === "string" && viewed.attributes.argus_summary.trim() ? (
-            <p className="mt-4 rounded border-l-4 border-indigo-200 bg-indigo-50/50 px-3 py-2 text-sm text-slate-700">
+            <p className="mt-4 rounded border-l-4 border-indigo-200 bg-indigo-50/50 px-3 py-2 text-sm text-slate-700"
+              style={{ overflowWrap: "anywhere", wordBreak: "normal" }}>
               {viewed.attributes.argus_summary}
             </p>
           ) : null}
@@ -768,7 +770,7 @@ export function DocumentDetail() {
                   key={a.uid}
                   className="flex items-center justify-between rounded border border-slate-100 px-2 py-1 text-sm"
                 >
-                  <span className="truncate text-slate-700">{a.filename}</span>
+                  <span className="truncate text-slate-700"><PdfFileName filename={a.filename} mimeType={a.mime_type} /></span>
                   <span className="ml-3 flex shrink-0 items-center gap-3 text-xs text-slate-400">
                     {a.file_size != null && <span>{Math.ceil(a.file_size / 1024)} KB</span>}
                     {sheets.length > 0 && (

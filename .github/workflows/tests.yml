@@ -46,7 +46,7 @@ jobs:
           tags: argus-postgres:ci
           cache-from: type=gha,scope=postgres
           # One part writes the build cache; the four read it.
-          cache-to: ${{ matrix.shard == 1 && 'type=gha,mode=max,scope=postgres' || '' }}
+          cache-to: ${{ matrix.shard == 1 && 'type=gha,mode=max,scope=postgres,ignore-error=true' || '' }}
       - name: Start the database
         run: |
           docker run -d --name postgres -p 5432:5432 \
@@ -61,7 +61,7 @@ jobs:
           tags: argus-backend:ci
           cache-from: type=gha,scope=backend
           # One part writes the build cache; the four read it.
-          cache-to: ${{ matrix.shard == 1 && 'type=gha,mode=max,scope=backend' || '' }}
+          cache-to: ${{ matrix.shard == 1 && 'type=gha,mode=max,scope=backend,ignore-error=true' || '' }}
       - name: Run the backend tests (part ${{ matrix.shard }} of 4)
         run: |
           FILES=$(python3 backend/tests/shard.py ${{ matrix.shard }} 4 | tr '\n' ' ')

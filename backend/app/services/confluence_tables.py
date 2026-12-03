@@ -1,6 +1,7 @@
 """Preserve complex Confluence tables using a small HTML/formatting allowlist.
 
-Simple tables remain Markdown. No source CSS, event handlers or active content
+Unstyled tables without header cells remain Markdown. Header cells retain
+Confluence's default light-grey background unless explicitly overridden. No source CSS, event handlers or active content
 is emitted. Colour/width/alignment values become validated class tokens.
 """
 from dataclasses import dataclass, field
@@ -88,7 +89,7 @@ def _properties(node):
 def _format_classes(node):
     props = _properties(node)
     classes = []
-    background = _colour(props.get('background-color') or node.attrs.get('data-highlight-colour')
+    background = _colour(props.get('background-color') or props.get('background') or node.attrs.get('data-highlight-colour')
                          or node.attrs.get('data-highlight-color') or node.attrs.get('bgcolor'))
     if not background:
         for token in (node.attrs.get('class') or '').split():
@@ -127,7 +128,7 @@ def _complex(node):
     tables = 0
     for item in _walk(node):
         tables += item.tag == 'table'
-        if tables > 1 or _format_classes(item):
+        if tables > 1 or item.tag == 'th' or _format_classes(item):
             return True
         for attribute in ('colspan', 'rowspan'):
             value = item.attrs.get(attribute) or ''
@@ -177,7 +178,7 @@ def _strip_status_prompt(node):
     remove_prefix(cells[1])
 
 
-def _render(node, panels, inline_slots, table_depth=0):
+def _render(node, panels, inline_slots, table_depth=0, row_background=None):
     if isinstance(node, str):
         if node.strip() in inline_slots:
             return inline_slots[node.strip()]
@@ -193,6 +194,20 @@ def _render(node, panels, inline_slots, table_depth=0):
     _strip_status_prompt(node)
     attrs = []
     classes = ['argus-confluence-rich-node'] + _format_classes(node)
+    # Row colours are inherited by otherwise uncoloured cells. Explicit cell
+    # backgrounds (including white/transparent) take precedence over defaults.
+    if node.tag == 'table':
+        row_background = None
+    if node.tag == 'tr':
+        row_background = next((c for c in classes if c.startswith('argus-rich-bg-')), None)
+    props = _properties(node)
+    has_background = any(key in props for key in ('background', 'background-color')) or any(
+        node.attrs.get(key) for key in ('data-highlight-colour', 'data-highlight-color', 'bgcolor')) or any(
+        token.startswith('highlight-') for token in (node.attrs.get('class') or '').split())
+    if node.tag in {'td', 'th'} and not has_background:
+        background = row_background or ('argus-rich-bg-f0f0f0' if node.tag == 'th' else None)
+        if background:
+            classes.append(background)
     if node.tag == 'table':
         classes.append('argus-confluence-rich-table')
         if table_depth:
@@ -215,7 +230,7 @@ def _render(node, panels, inline_slots, table_depth=0):
         if node.tag == 'img':
             attrs.append(f'alt="{escape(node.attrs.get("alt") or "", quote=True)}"')
     next_depth = table_depth + (node.tag == 'table')
-    content = ''.join(_render(child, panels, inline_slots, next_depth) for child in node.children)
+    content = ''.join(_render(child, panels, inline_slots, next_depth, row_background) for child in node.children)
     if node.tag not in _ALLOWED:
         return content
     tag = f'<{node.tag} {" ".join(attrs)}>'
