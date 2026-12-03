@@ -144,6 +144,21 @@ def no_server_stream() -> Response:
     return Response(status_code=405, headers={"Allow": "POST"})
 
 
+def _floor_plan_card(db: Session, workspace_id: str, text: str) -> list[dict]:
+    """where_is's records on their floor plans, as a page the chat shows the person (a ui:// resource; a client
+    that shows none ignores it). Only what where_is already found visible is drawn; a plan that cannot be
+    drawn costs the answer nothing."""
+    from app.services import plan_card
+    from app.services.mcp_tools import _asset_visible
+    try:
+        part = plan_card.for_where_is(db, workspace_id, json.loads(text),
+                                      lambda a: _asset_visible(db, a, workspace_id), web_base=web_url())
+    except Exception:
+        log.exception("where_is: the floor plan card could not be made")
+        return []
+    return [part] if part else []
+
+
 @router.post("")
 @router.post("/")
 async def rpc(
@@ -233,9 +248,9 @@ async def rpc(
                 "content": [{"type": "text", "text": f"{type(e).__name__}: {e}"}],
                 "isError": True,
             })
-        return _result(request_id, {
-            "content": [{"type": "text", "text": text}],
-            "isError": False,
-        })
+        content = [{"type": "text", "text": text}]
+        if name == "where_is":
+            content += _floor_plan_card(db, target, text)
+        return _result(request_id, {"content": content, "isError": False})
 
     return _error(request_id, -32601, f"Unsupported method: {method}")

@@ -919,8 +919,10 @@ TOOLS: list[dict[str, Any]] = [
                        "building), and whether it can be shown on a floor plan — its own point or its rack's. "
                        "With relative_to (other objects, comma-separated keys), where they are too and how far "
                        "from the first and which way, said as '<other> is N m <direction> of <first>' — keep "
-                       "that direction as it is, never turn it round. The page offers a 'Show on the floor plan' button for "
-                       "them, so say it is there; say when a point is the rack's rather than the object's own.",
+                       "that direction as it is, never turn it round. ARGUS's own Ask page offers a 'Show on the floor "
+                       "plan' button for them; a chat that shows pages (LibreChat) gets the plan itself, with them "
+                       "marked, shown to the person under your answer - say so in one line, don't describe the "
+                       "picture. Say when a point is the rack's rather than the object's own.",
         "handler": where_is,
         "inputSchema": {
             "type": "object",
