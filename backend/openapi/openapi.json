@@ -2617,6 +2617,11 @@
             "title": "File",
             "type": "string"
           },
+          "hint": {
+            "default": "",
+            "title": "Hint",
+            "type": "string"
+          },
           "item": {
             "default": "",
             "title": "Item",
