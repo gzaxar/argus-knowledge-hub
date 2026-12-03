@@ -120,3 +120,65 @@ def test_a_phone_photo_is_sent_smaller_for_the_units_and_the_wait_is_longer(monk
     assert mime == "image/jpeg" and max(Image.open(io.BytesIO(small)).size) == census.UNITS_SIDE
     assert census._smaller(b"not a picture", "image/png") == (b"not a picture", "image/png")
     assert census.UNITS_TIMEOUT > 120
+
+
+def test_what_the_person_says_about_the_rack_photo_guides_both_readings(site, monkeypatch):
+    """"A rack with 11 switches", written beside the photo, reaches the model with the photo — for the units and for
+    the rack itself — and is kept with what was seen, for the person to compare."""
+    w = site
+    uid = client.post("/v1/rack-census", headers=w["h"], json={}).json()["uid"]
+    asked: dict = {}
+
+    def look(endpoint, image, mime, system, user, **_):
+        asked["units" if system == census.UNITS_SYSTEM else "rack"] = user
+        return json.dumps({"rack": {"evidence": "11 switches; a small box above the fourth is not mounted"},
+                           "units": [{"kind": "Switch", "height_u": 1, "confidence": 0.7}] * 11}
+                          if system == census.UNITS_SYSTEM else {})
+    monkeypatch.setattr("app.services.llm.look", look)
+    said = "  A rack with 11 \"Brilliance\" network switches,\n one above the other  "
+    r = client.post(f"/v1/rack-census/{uid}/photos", headers=w["h"], data={"role": "rack_front", "hint": said},
+                    files={"file": ("p.jpg", b"\xff\xd8\xff\xe0" + b"0" * 64, "image/jpeg")})
+    assert r.status_code == 200, r.text
+    seen = r.json()["survey"]["rack"]["seen"]
+    assert len(seen["units"]) == 11
+    assert seen["hint"] == "A rack with 11 \"Brilliance\" network switches, one above the other"
+    assert seen["evidence"] == "11 switches; a small box above the fourth is not mounted"
+    assert "a guide" in asked["units"] and "A rack with 11 'Brilliance' network switches" in asked["units"]
+    assert asked["units"].endswith("List the units in this rack, from the top down.")
+    assert "A rack with 11" in asked["rack"]                              # the rack's own reading has it too
+    # A "label" that only repeats the product printed on every panel is not the unit's own name.
+    assert census._brand_only("Brilliance Single Pass", "Instrumentation Technologies", "Libera Brilliance Single Pass")
+    assert not census._brand_only("BPM-07", "Instrumentation Technologies", "Libera Brilliance Single Pass")
+    assert not census._brand_only("SW-12", None, None)
+    # Without a word, the request is as before.
+    assert "says about it" not in census.units_prompt(["Switch"], census._hint("   "))
+    assert len(census._hint("x" * 5000)) == census.MAX_HINT
+
+
+def test_a_unit_is_matched_to_a_product_model_of_the_shared_catalogue(site):
+    """The catalogue is shared: a global product model of another workspace is found, and among two that both say
+    "Brilliance" the one named exactly as read is taken."""
+    import uuid as _uuid
+    from app.models.workspace import Workspace
+    w = site
+    db = SessionLocal()
+    try:
+        other = f"{w['ws']}-cat"
+        db.add(Workspace(id=other, name=other))
+        db.flush()
+        made = {}
+        for name in ("Libera Brilliance", "Libera Brilliance Single Pass"):
+            a = Asset(uid=str(_uuid.uuid4()), workspace_id=other, key=f"PM-{len(made)}-{w['t']}", name=name,
+                      schema_uid=f"{w['ws']}:ledger:product-model",
+                      type="Product Model", is_global=True, record_status="Active",
+                      attributes={"vendor": "Instrumentation Technologies"})
+            db.add(a)
+            made[name] = a.uid
+        db.flush()
+        found = census._catalogue(db, w["ws"], "Instrumentation Technologies", "Libera Brilliance Single Pass")
+        assert found is not None and found.uid == made["Libera Brilliance Single Pass"]
+        assert census._catalogue(db, w["ws"], "Instrumentation Technologies", "Libera Brilliance").uid == made["Libera Brilliance"]
+        assert census._catalogue(db, w["ws"], None, "Brilliance") is None          # two say it: none is chosen
+    finally:
+        db.rollback()
+        db.close()

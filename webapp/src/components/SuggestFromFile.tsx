@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { aiApi, ApiError, intakeApi, type ProposeResult } from "../api/client";
 import { portBody, ProposedPorts, type PortChoice } from "./ProposedPorts";
+import { AiWorking } from "./AiOrb";
 
 /** What a datasheet, a nameplate photo or a note says about this asset,
  * as proposals for its owner (asset-model-revision §23.11). Nothing on the
@@ -85,6 +86,8 @@ export function SuggestFromFile({ assetUid }: { assetUid: string }) {
           }}
         />
       </div>
+      <AiWorking active={propose.isPending} state="reading" label="Reading what you gave" className="mt-2"
+                 hint="a photo or a long file can take a minute" />
       {propose.isError && (
         <p className="mt-2 text-xs text-red-600">
           {(propose.error instanceof ApiError && propose.error.detail) || (propose.error as Error).message}

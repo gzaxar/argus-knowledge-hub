@@ -12,15 +12,15 @@ const keyOf = (a: SchemaAttribute) => a.key ?? a.name;
 
 type Block = { group: null; attrs: SchemaAttribute[] } | { group: string; attrs: SchemaAttribute[] };
 
-/** The order a form shows fields in: as the type defines them, except that what was recorded about a unit's
- *  model (manufacturer, model as written) follows its Product model, the catalogue's. */
+/** The order a form shows fields in: the Product model first — it says what the unit is and fills much of the
+ *  rest — with what was recorded about the model (manufacturer, model as written) right after it; then the others
+ *  as the type defines them. */
 export function orderedFields(attrs: SchemaAttribute[]): SchemaAttribute[] {
-  const model = attrs.findIndex((a) => keyOf(a) === "product_model");
-  if (model < 0) return attrs;
+  const model = attrs.find((a) => keyOf(a) === "product_model");
+  if (!model) return attrs;
   const recorded = attrs.filter((a) => a.group === "recorded");
-  const rest = attrs.filter((a) => a.group !== "recorded");
-  const at = rest.findIndex((a) => keyOf(a) === "product_model");
-  return [...rest.slice(0, at + 1), ...recorded, ...rest.slice(at + 1)];
+  const rest = attrs.filter((a) => a.group !== "recorded" && a !== model);
+  return [model, ...recorded, ...rest];
 }
 
 /** Consecutive fields of one group as one block; the rest one by one. */

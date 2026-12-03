@@ -5,12 +5,16 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   aiApi,
   ApiError,
+  censusApi,
+  censusProblem,
   intakeApi,
   type AssistResult,
   type GuideCheck,
   type IntakeKind,
   type IntakeSuggestion,
 } from "../api/client";
+import { handRackPhoto, speaksOfRack } from "../lib/rackPhoto";
+import { AiWorking } from "./AiOrb";
 
 /** Guided entry (asset-model-revision §23): a checklist that keeps an entry
  * correct, and an assistant that fills the form from a description.
@@ -126,6 +130,9 @@ export function GuidedEntry({
   const [used, setUsed] = useState<Set<string>>(new Set());
   const photo = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  // An asset's photo or file waits here, beside the description, until "Fill the form" sends both together.
+  const [staged, setStaged] = useState<File | null>(null);
+  const [rackProblem, setRackProblem] = useState<string | null>(null);
   // A document's file is read whole. Images are transcribed by the workspace's vision model before rework.
   const [fileText, setFileText] = useState<{ name: string; text: string; truncated: boolean } | null>(null);
   const [sourceFile, setSourceFile] = useState<File | null>(null);
@@ -235,6 +242,19 @@ export function GuidedEntry({
   const g = guide.data;
   const suggestions = Object.entries(result?.fields ?? {});
 
+  // A photo of a rack: its units are surveyed in the rack builder, which also makes the rack itself.
+  const stagedPhoto = staged?.type.startsWith("image/") ? staged : null;
+  const looksLikeRack = !!stagedPhoto && kind === "asset" &&
+    (speaksOfRack(text) || /^rack$/i.test(String(result?.fields.schema_uid?.label ?? "")));
+  const toRackBuilder = useMutation({
+    mutationFn: () => censusApi.start({}),
+    onSuccess: (c) => {
+      handRackPhoto(c.uid, { file: stagedPhoto!, hint: text.trim() });
+      navigate(`/racks/census/${c.uid}`);
+    },
+    onError: (e) => setRackProblem(censusProblem(e)),
+  });
+
   return (
     <div className="space-y-4">
       <section className="rounded-lg border border-slate-200 bg-white p-3">
@@ -302,7 +322,10 @@ export function GuidedEntry({
               {canAssist ? "; title, type, keywords and a summary are suggested" : ""}. A file you add is attached to
               the document either way — the original is never lost.
             </p>
-            {extracting && <p className="mt-2 text-xs text-slate-500">Reading {sourceFile?.name}…</p>}
+            <AiWorking active={extracting} state="reading" label={`Reading ${sourceFile?.name ?? "the file"}`}
+                       hint={sourceFile?.type.startsWith("image/") ? "a picture is read by the vision model: it can take a minute" : undefined}
+                       className="mt-2" />
+            <AiWorking active={assist.isPending} state="thinking" label="Suggesting the title, type and keywords" className="mt-2" />
             {sourceFile && !extracting && (
               <div className="mt-2 flex flex-wrap items-center gap-2 rounded border border-indigo-200 bg-indigo-50 px-2 py-1.5 text-xs text-indigo-900">
                 <span className="min-w-0 flex-1">
@@ -338,15 +361,35 @@ export function GuidedEntry({
               value={text}
               onChange={(e) => setText(e.target.value)}
               rows={4}
-              placeholder={describeHint ?? PLACEHOLDER[kind]}
+              placeholder={staged
+                ? "Optional: say what it shows, naming the product and where things are if you know — e.g. “a rack with 11 Libera Brilliance Single Pass and a switch at the bottom”, “the nameplate of the gun's ion pump”."
+                : describeHint ?? PLACEHOLDER[kind]}
               className="mt-2 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+              data-testid="guided-describe"
             />
+            {staged && (
+              <div className="mt-2 flex items-center gap-2 rounded border border-indigo-200 bg-indigo-50 px-2 py-1.5 text-xs text-indigo-900"
+                   data-testid="guided-staged">
+                {preview && <img src={preview} alt="" className="h-12 w-12 shrink-0 rounded border border-indigo-200 object-cover" />}
+                <span className="min-w-0 flex-1">
+                  <b className="break-all">{staged.name}</b> · read together with the description when you fill the form
+                </span>
+                <button
+                  type="button"
+                  onClick={() => { setStaged(null); setPreview(null); setRackProblem(null); }}
+                  className="shrink-0 rounded border border-indigo-300 px-2 py-0.5 hover:bg-white"
+                >
+                  Remove
+                </button>
+              </div>
+            )}
             <div className="mt-2 flex items-center gap-2">
               <button
                 type="button"
-                disabled={assist.isPending || !text.trim()}
-                onClick={() => assist.mutate(undefined)}
+                disabled={assist.isPending || !(text.trim() || staged)}
+                onClick={() => assist.mutate(staged ?? undefined)}
                 className="rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
+                data-testid="guided-fill"
               >
                 {assist.isPending ? "Reading…" : "Fill the form"}
               </button>
@@ -357,23 +400,50 @@ export function GuidedEntry({
                 className="rounded border border-slate-300 px-3 py-1.5 text-xs disabled:opacity-40"
                 title={canSee ? "A nameplate photo, a datasheet, a Word or Excel file, an email" : "A datasheet, a Word or Excel file, an email"}
               >
-                {canSee ? "Add a photo or file" : "Add a file"}
+                {staged ? "Another one" : canSee ? "Add a photo or file" : "Add a file"}
               </button>
               <input
                 ref={photo}
                 type="file"
                 accept={accept}
                 className="hidden"
+                data-testid="guided-file"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   e.target.value = "";
                   if (!file) return;
                   setPreview(file.type.startsWith("image/") ? URL.createObjectURL(file) : null);
-                  assist.mutate(file);
+                  setStaged(file);
+                  setRackProblem(null);
                 }}
               />
               <span className="text-[11px] text-slate-400">suggestions only — you decide what is saved</span>
             </div>
+            <AiWorking active={assist.isPending} state="reading" className="mt-2" testid="guided-orb"
+                       label={staged ? (text.trim() ? `Reading ${staged.name} with your description` : `Reading ${staged.name}`)
+                                     : "Reading your description"}
+                       hint={stagedPhoto ? "a photo is read by the vision model: it can take a minute" : undefined} />
+            {looksLikeRack && (
+              <div className="mt-2 rounded border border-emerald-200 bg-emerald-50 px-2 py-2 text-xs text-emerald-900"
+                   data-testid="guided-rack">
+                <p>
+                  <b>A rack?</b> The rack builder reads this photo unit by unit, top down
+                  {text.trim() ? ", guided by what you wrote" : ""}, and makes the rack and each unit in it — every
+                  one for you to check before anything is saved.
+                </p>
+                <button
+                  type="button"
+                  disabled={toRackBuilder.isPending}
+                  onClick={() => toRackBuilder.mutate()}
+                  className="mt-1.5 rounded bg-emerald-700 px-3 py-1 font-medium text-white disabled:opacity-40"
+                  data-testid="guided-rack-open"
+                >
+                  {toRackBuilder.isPending ? "Opening…" : "Open the rack builder with this photo"}
+                </button>
+                <AiWorking active={toRackBuilder.isPending} state="starting" label="Opening the rack builder" className="mt-1" />
+                {rackProblem && <p className="mt-1 text-red-700">{rackProblem}</p>}
+              </div>
+            )}
             {profiles.isSuccess && (
               <p className="mt-1 text-[11px] text-slate-400">
                 {profile

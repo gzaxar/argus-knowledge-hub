@@ -4,7 +4,7 @@
  * made, the whole rack reviewed, then saved. What is read is proposed; nothing changes until the rack is saved.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   censusApi, censusProblem, type Census, type CensusItem, type CensusProposal, type CensusValue,
@@ -12,7 +12,9 @@ import {
 import type { Asset } from "../../api/types";
 import { AuthenticatedImage } from "../../components/AuthenticatedImage";
 import { Card } from "../../components/hub/ui";
+import { AiOrb } from "../../components/AiOrb";
 import { notify } from "../../lib/dialogs";
+import { takeRackPhoto } from "../../lib/rackPhoto";
 
 const btn = "rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-50";
 const primary = "rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50";
@@ -115,9 +117,14 @@ export function CensusSurvey() {
   const review = useQuery({ queryKey: ["census-review", uid], queryFn: () => censusApi.review(uid) });
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // What the AI is reading while busy (a photo); null for the quick steps.
+  const [reading, setReading] = useState<string | null>(null);
+  const [hint, setHint] = useState("");
+  const handed = useRef(false);
 
-  const run = async <T,>(f: () => Promise<T>): Promise<T | undefined> => {
+  const run = async <T,>(f: () => Promise<T>, aiLabel?: string): Promise<T | undefined> => {
     setBusy(true);
+    setReading(aiLabel ?? null);
     try {
       const out = await f();
       await qc.invalidateQueries({ queryKey: ["census", uid] });
@@ -128,8 +135,22 @@ export function CensusSurvey() {
       return undefined;
     } finally {
       setBusy(false);
+      setReading(null);
     }
   };
+
+  // A photo handed by the page that opened this survey (New asset): read at once as the rack's front.
+  useEffect(() => {
+    if (handed.current || !survey.data || survey.data.state !== "open" || survey.data.rack.photos.length) return;
+    handed.current = true;
+    const p = takeRackPhoto(uid);
+    if (!p) return;
+    setHint(p.hint);
+    void run(() => censusApi.photo(uid, "rack_front", p.file, undefined, p.hint),
+             p.hint ? "Reading the photo of the rack, with your description" : "Reading the photo of the rack")
+      .then((o) => o?.reading.note && notify(o.reading.note, "info"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [survey.data, uid]);
 
   const c = survey.data;
   if (survey.isLoading) return <p className="p-6 text-sm text-slate-500">Loading the survey…</p>;
@@ -156,10 +177,13 @@ export function CensusSurvey() {
           </button>
         )}
       </div>
-      {busy && <p className="text-sm text-slate-500" role="status">Working… reading a photo can take a minute.</p>}
+      {busy && (reading
+        ? <AiOrb state="reading" size="md" label={reading} testid="census-orb"
+                 hint="the vision model reads every unit on the photo: a whole rack can take a minute or two" />
+        : <p className="text-sm text-slate-500" role="status">Working…</p>)}
       {!editable && <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-900">This survey is {c.state}.</p>}
 
-      <RackPart c={c} editable={editable && !busy} run={run} />
+      <RackPart c={c} editable={editable && !busy} run={run} hint={hint} setHint={setHint} />
       <SeenPart c={c} editable={editable && !busy} run={run} />
 
       <Card title="2 · Its units">
@@ -184,7 +208,7 @@ export function CensusSurvey() {
         {editable && (
           <div className="mt-3">
             <PhotoButton label="Photograph one unit" disabled={busy} testid="census-unit-photo"
-                         onFile={(f) => run(() => censusApi.photo(uid, "device", f)).then((r) => r?.item && setOpen(r.item))} />
+                         onFile={(f) => run(() => censusApi.photo(uid, "device", f), "Reading the unit's photo").then((r) => r?.item && setOpen(r.item))} />
           </div>
         )}
       </Card>
@@ -215,7 +239,7 @@ export function CensusSurvey() {
   );
 }
 
-type Run = <T>(f: () => Promise<T>) => Promise<T | undefined>;
+type Run = <T>(f: () => Promise<T>, aiLabel?: string) => Promise<T | undefined>;
 
 function title(i: CensusItem, n: number) {
   return String(valueOf(i.values.name) ?? i.proposals.name?.value ?? `Unit ${n + 1}`);
@@ -261,7 +285,9 @@ function MiniRack({ units, items, onPick }: { units: number; items: CensusItem[]
 
 // --------------------------------------------------------------------------- 1 · the rack
 
-function RackPart({ c, editable, run }: { c: Census; editable: boolean; run: Run }) {
+function RackPart({ c, editable, run, hint, setHint }: {
+  c: Census; editable: boolean; run: Run; hint: string; setHint: (h: string) => void;
+}) {
   const r = c.rack;
   const isNew = !r.record;
   const v = r.values;
@@ -280,11 +306,19 @@ function RackPart({ c, editable, run }: { c: Census; editable: boolean; run: Run
           : <><b>{r.record!.name}</b> — in ARGUS, {r.record!.units} U.</>}
       </p>
       {editable && (
-        <div className="mb-3 flex flex-wrap gap-2">
-          <PhotoButton label={`Photo of the front${has("rack_front") ? " ✓" : ""}`} testid="census-rack-front"
-                       onFile={(f) => run(() => censusApi.photo(c.uid, "rack_front", f)).then((o) => o?.reading.note && notify(o.reading.note, "info"))} />
-          <PhotoButton label={`Photo of the rear${has("rack_rear") ? " ✓" : ""}`} testid="census-rack-rear"
-                       onFile={(f) => run(() => censusApi.photo(c.uid, "rack_rear", f))} />
+        <div className="mb-3 space-y-2">
+          <label className="block text-sm">
+            What is in it <span className="text-slate-500">(optional — a guide for the reading, e.g. “11 Libera
+            Brilliance Single Pass and a switch at the bottom” — naming the products, and where they are, helps most)</span>
+            <textarea className={`${input} mt-1`} rows={2} value={hint} onChange={(e) => setHint(e.target.value)}
+                      data-testid="census-rack-hint" />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <PhotoButton label={`Photo of the front${has("rack_front") ? " ✓" : ""}`} testid="census-rack-front"
+                         onFile={(f) => run(() => censusApi.photo(c.uid, "rack_front", f, undefined, hint), "Reading the photo of the rack's front").then((o) => o?.reading.note && notify(o.reading.note, "info"))} />
+            <PhotoButton label={`Photo of the rear${has("rack_rear") ? " ✓" : ""}`} testid="census-rack-rear"
+                         onFile={(f) => run(() => censusApi.photo(c.uid, "rack_rear", f, undefined, hint), "Reading the photo of the rack's rear")} />
+          </div>
         </div>
       )}
       {r.photos.length > 0 && (
@@ -355,6 +389,10 @@ function SeenPart({ c, editable, run }: { c: Census; editable: boolean; run: Run
   const isNew = !c.rack.record;
   return (
     <Card title={`Seen on the photo of the ${seen.face} — ${seen.units.length} unit${seen.units.length === 1 ? "" : "s"}`}>
+      {seen.hint && <p className="mb-2 text-sm text-slate-600">You said: “{seen.hint}”</p>}
+      {seen.hint && seen.evidence && (
+        <p className="mb-2 text-sm text-slate-600" data-testid="census-seen-evidence">What the reading saw: {seen.evidence}</p>
+      )}
       {seen.note && <p className="mb-2 text-sm text-slate-600">{seen.note}</p>}
       {seen.units.length > 0 && (
         <div className="grid gap-4 md:grid-cols-[220px_1fr]">
@@ -512,8 +550,8 @@ function UnitEditor({ uid, item, editable, run }: { uid: string; item: CensusIte
               <FindRecord placeholder="Find the record…" onPick={(a) => set({ asset_uid: a.uid })} />
             </div>
           )}
-          <PhotoButton label="Its label" onFile={(f) => run(() => censusApi.photo(uid, "label", f, item.id))} />
-          <PhotoButton label="Another photo" onFile={(f) => run(() => censusApi.photo(uid, "device", f, item.id))} />
+          <PhotoButton label="Its label" onFile={(f) => run(() => censusApi.photo(uid, "label", f, item.id), "Reading the label")} />
+          <PhotoButton label="Another photo" onFile={(f) => run(() => censusApi.photo(uid, "device", f, item.id), "Reading the unit's photo")} />
           <button className={`${btn} text-red-700`} onClick={() => run(() => censusApi.removeItem(uid, item.id))}>Remove</button>
         </div>
       )}
