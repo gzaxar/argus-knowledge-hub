@@ -5,6 +5,7 @@ Only real storage markup is processed; code examples stay opaque.
 """
 from html.parser import HTMLParser
 import re
+from html import escape
 import uuid
 
 from app.services.confluence_tables import Node, _Tree, _plain, _render, _url, _walk
@@ -33,7 +34,7 @@ class _LayoutSpans(HTMLParser):
         if self.active:
             if tag == self.active[0]:
                 self.depth += 1
-        elif tag in {'ac:image', 'a'}:
+        elif tag == 'ac:image' or (tag == 'a' and dict(attrs).get('data-card-appearance') == 'inline'):
             self.active = (tag, self.source_offset(), dict(attrs))
             self.depth = 1
 
@@ -61,9 +62,17 @@ def prepare_storage_layout(storage, slots):
         replacement = original
         if tag == 'ac:image':
             caption = re.search(r'<ac:caption\b[^>]*>(.*?)</ac:caption\s*>', original, re.S | re.I)
-            if caption:
+            # Cloud uses ac:caption; Data Center can use the ac:title attribute.
+            # Attributes are text, never trusted caption markup. Prefer a nonempty
+            # native caption, and do not infer captions from filenames or alt text.
+            caption_html = caption.group(1) if caption else ''
+            tree = _Tree()
+            tree.feed(caption_html)
+            if not _plain(tree.root).strip() and (attrs.get('ac:title') or '').strip():
+                caption_html = escape(attrs['ac:title'])
+            if caption_html.strip():
                 tree = _Tree()
-                tree.feed(caption.group(1))
+                tree.feed(caption_html)
                 # Flatten caption paragraphs inside one caption paragraph.
                 def inline(node):
                     children = []
@@ -77,7 +86,8 @@ def prepare_storage_layout(storage, slots):
                 if _plain(node).strip():
                     marker = 'ARGUSLAYOUT' + uuid.uuid4().hex + 'END'
                     slots[marker] = _render(node, {}, {})
-                    replacement = original[:caption.start()] + original[caption.end():]
+                    if caption:
+                        replacement = original[:caption.start()] + original[caption.end():]
                     replacement += '<p>' + marker + '</p>'
         elif attrs.get('data-card-appearance') == 'inline':
             tree = _Tree()
