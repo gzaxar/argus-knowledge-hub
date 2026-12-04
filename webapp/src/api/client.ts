@@ -2691,6 +2691,8 @@ export interface LocationImport {
 /** The map's background: OpenStreetMap unless the installation names its own tile server. */
 export const MAP_TILES = {
   url: import.meta.env.VITE_MAP_TILES_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  /** The deepest zoom the tile server draws (OpenStreetMap's is 19): closer, its tiles are enlarged, not left grey. */
+  maxNativeZoom: Number(import.meta.env.VITE_MAP_TILES_MAX_ZOOM) || 19,
   attribution: import.meta.env.VITE_MAP_TILES_ATTRIBUTION ||
     '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
 };
@@ -3648,6 +3650,8 @@ export interface PlanSceneView extends PlanLayersView {
   scale_known: boolean;
   units: PlanSceneUnit[];
   relations: { from: string; to: string; type: string }[];
+  /** On a plan ARGUS drew, its rooms, as walls; `uid` is the room record a room stands for, if any. */
+  drawn_rooms?: (Omit<PlanShape, "uid"> & { uid: string | null })[];
 }
 
 /** A change an assistant proposed through MCP, waiting for a person (docs/mcp-proposals.md). */

@@ -502,8 +502,10 @@ function PlanPlacer({ plan, onDone }: { plan: FloorPlanView; onDone: () => void 
   const save = useMutation({ mutationFn: () => indoorApi.placePlan(plan.uid, points), onSuccess: (r) => setResult(r) });
   const unplace = useMutation({ mutationFn: () => indoorApi.unplacePlan(plan.uid), onSuccess: onDone });
   const shown = result ?? plan;
+  // The map goes to the plan once placed, or to the points it was placed by — never to a point just clicked, which
+  // would move the map under the pointer while the next one is being chosen.
   const fit: LatLng[] = shown.corners ? pointsOf({ type: "Polygon", coordinates: [[...shown.corners, shown.corners[0]]] })
-    : points.map((p) => [p.latitude, p.longitude] as LatLng);
+    : (plan.control_points ?? []).map((p) => [p.latitude, p.longitude] as LatLng);
   return (
     <div className="mt-2 space-y-2 rounded border border-indigo-100 bg-indigo-50/40 p-2">
       <p className="text-slate-600">
@@ -516,7 +518,7 @@ function PlanPlacer({ plan, onDone }: { plan: FloorPlanView; onDone: () => void 
                   onPick={(x, y) => setPixel({ x, y })} />
         <div className={`${tall} overflow-hidden rounded border border-slate-200`}>
           <MapContainer center={[41.8217, 12.6726]} zoom={17} className="h-full w-full">
-            <TileLayer url={MAP_TILES.url} attribution={MAP_TILES.attribution} maxZoom={21} />
+            <TileLayer url={MAP_TILES.url} attribution={MAP_TILES.attribution} maxNativeZoom={MAP_TILES.maxNativeZoom} maxZoom={21} />
             <FitTo points={fit} maxZoom={20} />
             {image.data && shown.corners && <AffineImage url={image.data} width={plan.width_px} height={plan.height_px} corners={shown.corners} opacity={0.6} />}
             {points.map((p, i) => (

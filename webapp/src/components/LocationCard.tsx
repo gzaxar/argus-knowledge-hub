@@ -125,7 +125,7 @@ export function LocationCard({ uid, editable }: { uid: string; editable: boolean
               </button>
             )}
             <MapContainer center={[41.8217, 12.6726]} zoom={15} className="h-full w-full">
-              <TileLayer url={MAP_TILES.url} attribution={MAP_TILES.attribution} maxZoom={20} />
+              <TileLayer url={MAP_TILES.url} attribution={MAP_TILES.attribution} maxNativeZoom={MAP_TILES.maxNativeZoom} maxZoom={20} />
               <FitTo points={fit} />
               {l.outline && <GeoShape geometry={l.outline.geometry} style={STYLE.outline} />}
               {l.route && <GeoShape geometry={l.route.geometry} style={STYLE.route} />}

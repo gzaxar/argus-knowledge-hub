@@ -132,3 +132,22 @@ def test_a_room_label_goes_where_no_point_or_route_covers_it():
     assert not plan_drawing._crosses(cable, nx, ny, nw, nh)
     # The avoided points are not kept in the drawing's model.
     assert plan_drawing.read(plan_drawing.draw(model, {"points": points})) == model
+
+
+def test_the_rooms_of_a_drawn_plan_stand_as_walls_in_its_3d_scene():
+    """A plan ARGUS drew knows its rooms: the 3D view raises them as walls, each one standing for its room record if
+    it has one — the record is then its walls, not a point in the middle of the room."""
+    w = site()
+    layout = {**LAYOUT, "rooms": [{**LAYOUT["rooms"][0], "record": w["racks"]}, LAYOUT["rooms"][1]]}
+    plan = client.post(f"/v1/assets/{w['hall']}/plans/drawn", headers=w["h"], json={"layout": layout}).json()
+    s = client.get(f"/v1/plans/{plan['uid']}/scene", headers=w["h"]).json()
+    rooms = {r["name"]: r for r in s["drawn_rooms"]}
+    assert set(rooms) == {"Rack room", "Control room"}
+    # 20 px margin, 10 px a metre: the rack room is 12 m × 8 m from the building's corner.
+    assert rooms["Rack room"]["uid"] == w["racks"] and rooms["Rack room"]["layer"] == "places"
+    assert rooms["Rack room"]["points"] == [[20, 20], [140, 20], [140, 100], [20, 100]]
+    assert rooms["Control room"]["uid"] is None                      # drawn only: walls, nothing to open
+    assert w["racks"] not in {i["uid"] for i in s["items"]}
+    # The 2D layers keep the record's point (a click opens it); only the 3D view draws walls.
+    v = client.get(f"/v1/plans/{plan['uid']}/layers", headers=w["h"]).json()
+    assert w["racks"] in {i["uid"] for i in v["items"]} and "drawn_rooms" not in v
