@@ -73,7 +73,9 @@ ASSET_SYSTEM = COMMON + (
 
 TICKET_SYSTEM = COMMON + (
     "The input is a fault report or a request. Shape: {\"title\": <one line saying what is wrong>, "
-    "\"type\": <one of the ticket types listed, or null>, \"occurred_at\": <ISO date or date-time the "
+    "\"type\": <one of the ticket types listed, or null>, \"priority\": <one of the priority ids listed, judged from "
+    "who and what is stopped — a service down for everyone, or a safety risk, is high or above; one person slowed "
+    "down is low or medium — or null when the text gives no ground for it>, \"occurred_at\": <ISO date or date-time the "
     "problem happened, only if the text says it, or null; a relative time such as 'this morning', "
     "'since last night' or 'yesterday' is counted from Now, given before the input>, \"occurred_precision\": <\"instant\", "
     "\"day\" or \"month\">, \"attributes\": {<attribute key>: <value>}, \"hypotheses\": [<up to "
@@ -81,7 +83,7 @@ TICKET_SYSTEM = COMMON + (
     "failing power supply, a firmware fault, a cable), never the symptoms or the facts restated; [] when "
     "none comes to mind>], \"evidence\": {<field>: <quote>}, "
     "\"confidence\": {<field>: <number>}}\n"
-    "Field names in evidence and confidence: title, type, occurred_at, and attributes.<key>.\n"
+    "Field names in evidence and confidence: title, type, priority, occurred_at, and attributes.<key>.\n"
     "Enumerated attributes take exactly one of the ids listed. A cause is never a finding: put what "
     "the text suggests in hypotheses, never in an attribute.\n"
 )
@@ -214,7 +216,7 @@ def _visible_types(db: Session, workspace_id: str, applies_to: str) -> list[Sche
 
 def _attribute_menu(db: Session, schema: Optional[Schema], defaults: list[dict]) -> dict[str, dict]:
     from app.services.attribute_validation import effective_attributes
-    attrs = effective_attributes(db, schema) if schema is not None else defaults
+    attrs = effective_attributes(db, schema, offered=True) if schema is not None else defaults
     out = {}
     for a in attrs:
         k = a.get("key") or a.get("name")
@@ -590,7 +592,14 @@ def assist_ticket(db: Session, workspace_id: str, actor: str, endpoint: Endpoint
     base = workspace_base_attributes(db, workspace_id)
     menu = {k: a for k, a in _attribute_menu(db, chosen, base).items()
             if k not in ("argus_root_cause", "argus_corrective_action", "occurred_from", "occurred_until")}
-    user = ("Ticket types:\n" + (", ".join(by_name) or "(none)") + "\n\nAttributes:\n" + _describe_menu(menu)
+    from app.models.global_value import GlobalValue
+    gv = db.scalar(select(GlobalValue).where(GlobalValue.workspace_id == workspace_id,
+                                             GlobalValue.applies_to == "tickets", GlobalValue.key == "priority"))
+    priorities = {str(o.get("id")): str(o.get("value") or o.get("id")) for o in (gv.options if gv else None) or []
+                  if isinstance(o, dict) and o.get("id")}
+    user = ("Ticket types:\n" + (", ".join(by_name) or "(none)")
+            + "\n\nPriorities: " + (", ".join(f"{k} ({v})" for k, v in priorities.items()) or "(none)")
+            + "\n\nAttributes:\n" + _describe_menu(menu)
             + f"\n\nNow: {_now_local()}\n\n<input>\n{clean}\n</input>")
     refs, hashes = [{"kind": "text", "chars": len(clean)}] + (file_refs or []), [_sha(clean)]
     if trace is not None:
@@ -621,6 +630,13 @@ def assist_ticket(db: Session, workspace_id: str, actor: str, endpoint: Endpoint
         fields["schema_uid"] = _field(schema.uid, schema.name, data, "type", clean, False, "ai_classified")
     elif t:
         dropped.append({"field": "type", "reason": f"“{t}” is not a ticket type here"})
+    p = data.get("priority")
+    if isinstance(p, str) and p.strip():
+        pid = next((k for k, v in priorities.items() if p.strip().lower() in (k.lower(), v.lower())), None)
+        if pid is not None and not draft.get("priority"):
+            fields["priority"] = _field(pid, priorities[pid], data, "priority", clean, False, "ai_classified")
+        elif pid is None:
+            dropped.append({"field": "priority", "reason": f"“{p}” is not a priority here"})
     when = data.get("occurred_at")
     if isinstance(when, str) and when.strip():
         precision = data.get("occurred_precision")

@@ -468,7 +468,28 @@ def place(db: Session, asset: Asset, *, place_uid: Optional[str] = None, level_u
                                  provenance={"plan": plan.uid, "x": px, "y": py})
         except spatial.SpatialError:
             pass                                       # a type not placed on the map: indoors only
+    if place_rec is not None:
+        _follow_location(db, asset, place_rec, actor)
     return placed
+
+
+def _follow_location(db: Session, asset: Asset, place: Asset, actor: Optional[str]) -> None:
+    """A record placed in a room is `Located in` it — one answer to "where is it", whichever way it was said —
+    unless it is mounted in a rack (then it is located in the rack, which stands in the room). Written as a
+    person's statement in the ledger; a type without the field, or a field a source owns, is left as it is."""
+    from app.services.racks import mounting_of
+    if (asset.attributes or {}).get("argus_location") in (place.key, place.name, place.uid) \
+            or mounting_of(db, asset.uid) is not None:
+        return
+    if place.workspace_id != asset.workspace_id:
+        return              # a place of the site: the placement says it; a reference across workspaces would not
+    from app.ledger import service
+    try:
+        with db.begin_nested():
+            service.edit_values(db, asset.workspace_id, actor or "system", asset.uid,
+                                {"attr:argus_location": place.uid}, reason=f"placed in {place.name}")
+    except Exception:  # noqa: BLE001 — no Located in on this type, a frozen workspace, a source owning the field
+        pass
 
 
 def _reachable_place(db: Session, place_uid: Optional[str], workspace_id: str) -> bool:

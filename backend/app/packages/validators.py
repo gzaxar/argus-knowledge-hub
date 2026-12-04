@@ -23,6 +23,41 @@ def mac_address(value) -> Optional[str]:
     return None
 
 
+def ip_address(value) -> Optional[str]:
+    try:
+        ipaddress.ip_address(_text(value))
+    except ValueError:
+        return "is not an IP address (IPv4 such as 10.1.2.3, or IPv6)"
+    return None
+
+
+_LABEL = r"(?!-)[a-z0-9-]{1,63}(?<!-)"
+
+
+def hostname(value) -> Optional[str]:
+    """One DNS label, or a dotted name: what a person calls the host (srv-web-01)."""
+    if not re.fullmatch(rf"(?i){_LABEL}(\.{_LABEL})*", _text(value)) or len(_text(value)) > 253:
+        return "is not a host name (letters, digits and '-', dots between labels)"
+    return None
+
+
+def fqdn(value) -> Optional[str]:
+    """A DNS name, fully qualified where it is known (srv-web-01.example.org); a bare host name, as some sources
+    record it, is kept rather than refused."""
+    text = _text(value).rstrip(".")
+    if not re.fullmatch(rf"(?i){_LABEL}(\.{_LABEL})*", text) or len(text) > 253:
+        return "is not a DNS name (srv-web-01.example.org)"
+    return None
+
+
+def url(value) -> Optional[str]:
+    from urllib.parse import urlparse
+    u = urlparse(_text(value))
+    if u.scheme not in ("http", "https") or not u.netloc:
+        return "is not a web address (https://…)"
+    return None
+
+
 def ipv4_address(value) -> Optional[str]:
     try:
         ipaddress.IPv4Address(_text(value))
@@ -111,6 +146,10 @@ def not_after_today(value) -> Optional[str]:
 
 VALIDATORS: dict[str, tuple[Check, str]] = {
     "it.mac_address": (mac_address, "a MAC address"),
+    "it.ip_address": (ip_address, "an IP address, IPv4 or IPv6"),
+    "it.hostname": (hostname, "a host name"),
+    "it.fqdn": (fqdn, "a DNS name (fully qualified where known)"),
+    "core.url": (url, "a web address (http or https)"),
     "it.ipv4_address": (ipv4_address, "an IPv4 address"),
     "it.ip_network": (ip_network, "a network in CIDR notation"),
     "admin.cig": (cig, "an Italian tender identifier (CIG)"),
@@ -121,6 +160,45 @@ VALIDATORS: dict[str, tuple[Check, str]] = {
     "optics.wavelength_nm": (wavelength_nm, "a wavelength in nanometres"),
     "core.not_after_today": (not_after_today, "a date not in the future"),
 }
+
+
+def _canonical_mac(value):
+    digits = re.sub(r"[^0-9a-fA-F]", "", str(value))
+    return ":".join(digits[i:i + 2] for i in range(0, 12, 2)).upper() if len(digits) == 12 else value
+
+
+def _canonical_ip(value):
+    try:
+        return str(ipaddress.ip_address(str(value).strip()))
+    except ValueError:
+        return value
+
+
+def _canonical_name(value):
+    return str(value).strip().rstrip(".").lower()
+
+
+# The one way a value is kept, whatever way it was typed (aa-bb-cc-dd-ee-ff, aabb.ccdd.eeff → AA:BB:CC:DD:EE:FF, as
+# services/network_companions.normalise_mac keeps it):
+# applied before the check, so a value written another way is kept, not refused.
+NORMALIZERS: dict[str, Callable[[object], object]] = {
+    "it.mac_address": _canonical_mac,
+    "it.ip_address": _canonical_ip,
+    "it.ipv4_address": _canonical_ip,
+    "it.hostname": _canonical_name,
+    "it.fqdn": _canonical_name,
+    "core.url": lambda v: str(v).strip(),
+}
+
+
+def normalize(validator_id: str, value):
+    """The value as it is kept under this validator (each item of a list); unchanged where it cannot be read."""
+    fn = NORMALIZERS.get(validator_id)
+    if fn is None or value in (None, "", []):
+        return value
+    if isinstance(value, list):
+        return [fn(v) if v not in (None, "") else v for v in value]
+    return fn(value) if isinstance(value, str) else value
 
 
 def check(validator_id: str, value) -> Optional[str]:

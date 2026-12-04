@@ -33,15 +33,37 @@ configured, **Describe it** fills the form from a sentence, a nameplate photo or
 AI-assisted entry*). On the phone, **Register equipment** does the same from a nameplate photo, and can start
 from a similar unit you scan.
 
-### Its network port and address
+### Its network: asked once
 
-A unit's **MAC address** is not one of its own fields: it identifies one network interface, so it is kept on the
-unit's **network port** — an *Equipment Port* record, `port of` the unit, that cables and switch ports connect to.
-When the photo or the description shows a MAC (or an IP address or hostname), the form proposes, ticked, **Add its
-network port** with the MAC (and **Add its network address**, an *Address Record* the unit is `described by`). For
-equipment that is usually on a network (IT equipment, cameras, PLCs, digitizers, controllers…) the same section is
-offered unticked. Untick what you do not want; the port and the address are saved together with the unit. A MAC
-already recorded on another port is pointed out instead of proposed again.
+An IT unit (a switch, a server, a storage system, a printer…) has its network identity in one panel, **Network**
+(for a managed switch or router, *its management interface*): **Hostname**, **FQDN**, **IP address**, **MAC
+address** and **Management page**. Each is written once and kept one way — a MAC typed `AABB.CCDD.EEFF` or
+`aa-bb-cc-dd-ee-ff` is kept as `AA:BB:CC:DD:EE:FF`, a name in lower case, an IP address as IPv4 or IPv6 — and one
+that cannot be read (an IP `10.1.2`, a page that is not `https://…`) is pointed out on that field.
+
+From them, on a new unit, **Recorded with it** says what is made beside it, ticked: **the MAC on its port** — the
+model's management port when the Product Model lists one, otherwise `eth0`, an *Equipment Port* record `port of` the
+unit, that cables and switch ports connect to — and **the address in the network registry**, an *Address Record* the
+unit is `described by`. Untick what you do not want. An **unmanaged** switch (Managed not ticked) has no address of
+its own: only its MAC is asked. When a photo or a description shows a MAC, an IP address or a hostname, they are
+filled in for you to check. A MAC already recorded on another port is pointed out instead of proposed again.
+
+Other equipment that is usually on a network (cameras, PLCs, digitizers, controllers…) offers **Add its network
+port** and **Add its network address** in the same place.
+
+### Where it is, said once
+
+**Located in** is where the unit is. Mounting it in a rack (the rack's elevation, or a rack survey) or placing it in
+a room of its own workspace (*Indoors › Place it inside*) sets it for you: one answer, whichever way it was said
+(a room of the site keeps the placement only). A unit in a rack stays
+located in the rack, which stands in the room.
+
+### Fields for its domain
+
+An IT unit is not asked the plant's free-text **Facility / System / Subsystem**, nor the engineering **product
+breakdown (PBS)**: where it is, is *Located in*; whose it is, *Owning service*. Its **Condition** (new, good,
+degraded…) does not repeat *Faulty*, which is a state of its **Lifecycle**. A value already recorded (by an import)
+is still shown. The packages decide this (`for` / `not_for`, docs/packages.md).
 
 ## Check possible duplicates
 

@@ -4,7 +4,7 @@ import type { HubStartStep } from "../../api/hubTypes";
 import { useCurrentWorkspaceId } from "../../api/useCurrentWorkspaceId";
 
 type Action = { label: string; to: string };
-type Copy = { title: string; why: string; actions: (s: HubStartStep, ws: string) => Action[] };
+type Copy = { title: string; why: string | ((s: HubStartStep) => string); actions: (s: HubStartStep, ws: string) => Action[] };
 
 /** The recommended order to fill a new workspace: where things are, what is there, who works on it, then what is
  *  written about it and what happens to it — so that each new record has something to link to. */
@@ -39,6 +39,21 @@ const COPY: Record<HubStartStep["key"], Copy> = {
     why: "An incident, a request or a maintenance task, linked to the equipment it is about.",
     actions: () => [{ label: "New ticket", to: "/tickets/new" }],
   },
+  service: {
+    title: "Offer a service",
+    why: (s) => !s.site_id
+      ? "People ask a team for help from their site's help centre; this workspace is at no site yet. "
+        + (s.is_admin ? "Put it at its site first." : "An administrator puts it at its site.")
+      : s.may_manage
+        ? "Let people at the site ask this team for help from its help centre: each request becomes a ticket here, in your team's queue."
+        : "Let people ask this team for help from the site's help centre. The site's administrators add the service: ask them.",
+    actions: (s, ws) => !s.site_id
+      ? (s.is_admin ? [{ label: "Put it at a site", to: "/admin/workspaces" }] : [{ label: "How it works", to: "/help/help-centre" }])
+      : s.may_manage
+        ? [{ label: "Create a service", to: `/sites/${encodeURIComponent(s.site_id)}/service-desk?new=1&provider=${encodeURIComponent(ws)}` },
+           { label: "How it works", to: "/help/help-centre" }]
+        : [{ label: "How it works", to: "/help/help-centre" }],
+  },
 };
 
 const hiddenKey = (ws: string) => `argus.start-here.hidden.${ws}`;
@@ -53,7 +68,7 @@ function isHidden(ws: string | null): boolean {
 export function StartHere({ steps }: { steps: HubStartStep[] }) {
   const ws = useCurrentWorkspaceId();
   const [hidden, setHidden] = useState(() => isHidden(ws));
-  if (!ws || hidden || steps.every((s) => s.done)) return null;
+  if (!ws || hidden || steps.every((s) => s.done || s.optional)) return null;
   const done = steps.filter((s) => s.done).length;
   const next = steps.find((s) => !s.done)?.key;
   const hide = () => {
@@ -89,7 +104,7 @@ export function StartHere({ steps }: { steps: HubStartStep[] }) {
                   {c.title}{s.done && <span className="sr-only"> (done)</span>}
                 </h3>
               </div>
-              <p className="mt-1.5 text-xs text-slate-600">{c.why}</p>
+              <p className="mt-1.5 text-xs text-slate-600">{typeof c.why === "function" ? c.why(s) : c.why}</p>
               {s.done ? (
                 <p className="mt-2 text-xs font-medium text-emerald-700">Done{s.count > 1 ? ` — ${s.count}` : ""}</p>
               ) : (

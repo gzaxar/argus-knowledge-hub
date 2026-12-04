@@ -94,3 +94,71 @@ export function NetworkPortSection({ port, setPort, address, setAddress, address
     </fieldset>
   );
 }
+
+/** The network identity of a unit, asked once: what it is called (hostname, FQDN), its address, its MAC and the
+ *  page that manages it — the record's own fields. From them, on a new unit, what is recorded beside it: the MAC on
+ *  its management port (the model's, when the model lists one), the address in the network registry. An unmanaged
+ *  switch has no address of its own: only its MAC is asked. */
+export const NETWORK_KEYS = ["hostname", "fqdn", "ip", "mac", "management_url"] as const;
+
+const IP = /^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-f:]+:[0-9a-f:]*$/i;
+const ipLooksRight = (v: string) => !v.trim() || IP.test(v.trim());
+
+export function NetworkPanel({ keys, values, onChange, managed, creating, portLabel, recordPort, setRecordPort,
+                                recordAddress, setRecordAddress, addressAvailable, portAvailable, read }: {
+  keys: string[]; values: Record<string, unknown>; onChange: (key: string, value: unknown) => void;
+  /** false for a switch said to be unmanaged */
+  managed: boolean;
+  creating: boolean;
+  portLabel: string;
+  recordPort: boolean; setRecordPort: (on: boolean) => void;
+  recordAddress: boolean; setRecordAddress: (on: boolean) => void;
+  addressAvailable: boolean; portAvailable: boolean;
+  /** what the assistant read (shown as a note) */
+  read: boolean;
+}) {
+  const id = useId();
+  const v = (k: string) => (typeof values[k] === "string" ? (values[k] as string) : "");
+  const has = (k: string) => keys.includes(k);
+  const shown = (k: string) => has(k) && (managed || k === "mac" || !!v(k));
+  const field = (k: string, label: string, placeholder: string, bad?: string) => shown(k) && (
+    <label key={k} className="text-xs text-slate-600" htmlFor={`${id}-${k}`}>{label}
+      <input id={`${id}-${k}`} value={v(k)} onChange={(e) => onChange(k, e.target.value)} placeholder={placeholder}
+             aria-invalid={!!bad}
+             className={`mt-0.5 w-full rounded border px-2 py-1 font-mono text-sm ${bad ? "border-rose-400" : "border-slate-300"}`} />
+      {bad && <span className="text-rose-700">{bad}</span>}
+    </label>
+  );
+  const mac = v("mac").trim(), ip = v("ip").trim(), name = v("hostname").trim() || v("fqdn").trim();
+  return (
+    <fieldset className="rounded-md border border-slate-200 bg-white p-3" data-testid="network-panel">
+      <legend className="px-1 text-sm font-medium text-slate-800">{managed ? "Network — its management interface" : "Network"}</legend>
+      {read && <p className="mb-2 text-xs text-indigo-700">Proposed from what was read: check it.</p>}
+      {!managed && <p className="mb-2 text-xs text-slate-500">Unmanaged: it has no address of its own, only its MAC.</p>}
+      <div className="grid gap-2 sm:grid-cols-2">
+        {field("hostname", "Hostname", "srv-web-01")}
+        {field("fqdn", "FQDN", "srv-web-01.example.org")}
+        {field("ip", "IP address", "10.1.2.3", ipLooksRight(v("ip")) ? undefined : "Not an IP address (10.1.2.3, or IPv6)")}
+        {field("mac", "MAC address", "aa:bb:cc:dd:ee:ff", macLooksRight(v("mac")) ? undefined : "Not a MAC address (aa:bb:cc:dd:ee:ff)")}
+        {field("management_url", "Management page", "https://…")}
+      </div>
+      {creating && ((mac && portAvailable) || ((ip || name) && addressAvailable && managed)) && (
+        <div className="mt-3 space-y-1 border-t border-slate-100 pt-2 text-xs text-slate-600">
+          <p className="font-medium text-slate-700">Recorded with it</p>
+          {mac && portAvailable && (
+            <label className="flex items-start gap-2">
+              <input type="checkbox" className="mt-0.5" checked={recordPort} onChange={(e) => setRecordPort(e.target.checked)} />
+              <span>the MAC on its port <b>{portLabel}</b> — cables and switch ports connect to the port</span>
+            </label>
+          )}
+          {(ip || name) && addressAvailable && managed && (
+            <label className="flex items-start gap-2">
+              <input type="checkbox" className="mt-0.5" checked={recordAddress} onChange={(e) => setRecordAddress(e.target.checked)} />
+              <span>the address <b>{[ip, name].filter(Boolean).join(" · ")}</b> in the network registry</span>
+            </label>
+          )}
+        </div>
+      )}
+    </fieldset>
+  );
+}

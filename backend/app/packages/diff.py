@@ -45,6 +45,8 @@ class Change:
     records: int = 0                    # how many records it bears on
     violations: int = 0                 # values the newer definition would not accept
     actions: list = field(default_factory=lambda: ["apply", "keep"])
+    # What this package adds to a type another package defines (an `extends` entry), not the type itself.
+    extension: bool = False
 
     def as_dict(self) -> dict:
         return {k: getattr(self, k) for k in ("id", "category", "area", "subject", "element", "what", "detail",
@@ -92,7 +94,8 @@ def definitions(sections: dict, package_id: str, extra_sets: Optional[dict] = No
     extensions = {}
     for e in c.extensions(p, sets):
         extensions[(e.area, e.type)] = {"attributes": {a["key"]: a for a in e.attributes},
-                                        "options": {k: {o["id"]: o for o in v} for k, v in e.options.items()}}
+                                        "options": {k: {o["id"]: o for o in v} for k, v in e.options.items()},
+                                        "scope": dict(e.scope)}
     flows = {w["id"]: {"name": w.get("name"), "initial": w.get("initial"), "states": w.get("states"),
                        "transitions": w.get("transitions"), "applies_to": list(w.get("applies_to") or [])}
              for w in sections.get("workflows") or [] if package_id != "core-facility"}
@@ -138,6 +141,13 @@ def _attribute_changes(area: str, subject: str, old: dict, new: dict, renamed: d
         if tighter:
             out.append(Change(f"{base}/{key}/tightened", BREAKING, area, subject, key, "tightened",
                               f"{key!r} " + ", ".join(tighter), o, n))
+        if (o.get("validator") or None) != (n.get("validator") or None):
+            # A check ARGUS implements (a MAC, an address): a definition, applied by itself. A stored value it
+            # reads differently is kept one way on its next save, or said wrong there — never changed unseen.
+            from app.packages.validators import VALIDATORS
+            what = VALIDATORS.get(n.get("validator") or "", (None, "no particular check"))[1]
+            out.append(Change(f"{base}/{key}/validated", DEFINITION, area, subject, key, "validated",
+                              f"{key!r} is checked as {what}", o, n))
         oo = {x["id"]: x for x in o.get("options") or []}
         no = {x["id"]: x for x in n.get("options") or []}
         for oid in no:
@@ -267,11 +277,11 @@ def compare(old: dict, new: dict) -> list[Change]:
                               actions=["apply", "keep"]))
 
     for (area, subject), n in new.get("extensions", {}).items():
-        o = old.get("extensions", {}).get((area, subject), {"attributes": {}, "options": {}})
+        o = old.get("extensions", {}).get((area, subject), {"attributes": {}, "options": {}, "scope": {}})
         out.extend(_extension_changes(area, subject, o, n))
     for (area, subject), o in old.get("extensions", {}).items():
         if (area, subject) not in new.get("extensions", {}):
-            out.extend(_extension_changes(area, subject, o, {"attributes": {}, "options": {}}))
+            out.extend(_extension_changes(area, subject, o, {"attributes": {}, "options": {}, "scope": {}}))
 
     ow, nw = old.get("workflows", {}), new.get("workflows", {})
     for wid, n in nw.items():
@@ -298,8 +308,20 @@ def compare(old: dict, new: dict) -> list[Change]:
 
 
 def _extension_changes(area: str, subject: str, old: dict, new: dict) -> list[Change]:
-    """What a package adds to another package's type, between two versions: attributes, and options."""
+    """What a package adds to another package's type, between two versions: attributes, options and scopes."""
+    out = _extension_changes_of(area, subject, old, new)
+    for ch in out:
+        ch.extension = True
+    return out
+
+
+def _extension_changes_of(area: str, subject: str, old: dict, new: dict) -> list[Change]:
     out = _attribute_changes(area, subject, old["attributes"], new["attributes"], {})
+    for key in sorted(set(old.get("scope") or {}) | set(new.get("scope") or {})):
+        o, n = (old.get("scope") or {}).get(key, {}), (new.get("scope") or {}).get(key, {})
+        if o != n and n:
+            out.append(Change(f"{area}/{subject}/attributes/{key}/scoped", DEFINITION, area, subject, key, "scoped",
+                              f"{key!r} is shown to other types", o, n))
     for key in sorted(set(old["options"]) | set(new["options"])):
         oo, no = old["options"].get(key, {}), new["options"].get(key, {})
         base = f"{area}/{subject}/attributes/{key}/options"
@@ -310,6 +332,9 @@ def _extension_changes(area: str, subject: str, old: dict, new: dict) -> list[Ch
             elif oo[oid].get("value") != opt.get("value"):
                 out.append(Change(f"{base}/{oid}/relabelled", DEFINITION, area, subject, f"{key}:{oid}",
                                   "relabelled", f"option {oid!r} reads {opt['value']!r}", oo[oid], opt))
+            elif any(sorted(oo[oid].get(s) or []) != sorted(opt.get(s) or []) for s in ("for", "not_for")):
+                out.append(Change(f"{base}/{oid}/scoped", DEFINITION, area, subject, f"{key}:{oid}", "scoped",
+                                  f"option {opt['value']!r} is offered to other types", oo[oid], opt))
         for oid, opt in oo.items():
             if oid not in no:
                 out.append(Change(f"{base}/{oid}/removed", BREAKING, area, subject, f"{key}:{oid}", "removed",

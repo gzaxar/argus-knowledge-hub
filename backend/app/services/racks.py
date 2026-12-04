@@ -408,7 +408,7 @@ def follow_location(db: Session, rack: Asset, changes: list[dict], actor: str) -
     the `located in` edge follows. What cannot be written is reported, not hidden: the mounting stands either way."""
     from app.ledger import engine, service
     notes: list[str] = []
-    target = rack.key or rack.name
+    target = rack.uid                       # a reference field holds the record's uid
     for c in changes:
         if c["op"] not in ("place", "shelf") or not c.get("asset_uid"):
             continue
@@ -417,7 +417,7 @@ def follow_location(db: Session, rack: Asset, changes: list[dict], actor: str) -
             continue
         try:
             with db.begin_nested():
-                service.edit_values(db, unit.workspace_id, actor, unit.uid, {"argus_location": target},
+                service.edit_values(db, unit.workspace_id, actor, unit.uid, {"attr:argus_location": target},
                                     reason=f"mounted in {rack.name}")
         except Exception as exc:  # noqa: BLE001 — a frozen workspace, a source that owns the field
             notes.append(f"{unit.name}: its location was not changed ({exc})")

@@ -23,6 +23,12 @@ export const IMPORT_SOURCES = [
     href: "/assets/import",
   },
   {
+    source: "glpi",
+    label: "GLPI",
+    blurb: "Computers, network devices, peripherals, software and licences from a GLPI inventory, if your site keeps one.",
+    workspacePage: "glpi",
+  },
+  {
     source: "jira",
     label: "Jira objects",
     blurb: "Schemas and objects from a Jira Insight schema.",

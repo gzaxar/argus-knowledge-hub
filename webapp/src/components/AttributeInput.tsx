@@ -443,7 +443,7 @@ function SingleAttributeInput({
           onChange={(e) => onChange(e.target.value)}
         >
           <option value="">—</option>
-          {(attribute.options ?? []).map((opt) => (
+          {(attribute.options ?? []).filter((opt) => !opt.hidden || opt === chosen).map((opt) => (
             <option key={opt.id} value={opt.value}>
               {opt.value}
             </option>

@@ -243,6 +243,7 @@ def map_item(snapshot: dict, itemtype: str, row: dict, ctx: "Context") -> Option
     r = ref(inst, itemtype, gid)
     used = {"name", "comment", "date_mod"}
     attrs: dict = {"argus_source": "GLPI", "glpi_url": url(snapshot["instance"], itemtype, gid)}
+    attrs["inventory_url"] = attrs["glpi_url"]          # the unit's inventory link is its GLPI page: one link
     if row.get("date_mod"):
         attrs["argus_source_ref"] = str(row["date_mod"])
     if text(row.get("comment")):

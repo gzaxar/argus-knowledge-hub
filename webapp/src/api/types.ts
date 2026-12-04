@@ -8,7 +8,15 @@ export interface SchemaAttribute {
   indexed?: boolean;
   default?: unknown;
   description?: string;
-  options?: { id: string; value: string }[];
+  /** `for` / `not_for`: the types (and their subtypes) an option is offered to, or not — set by the packages
+   *  (an IT unit's Criticality is in IT's words). `hidden`: not offered to this type, kept to show a value already
+   *  recorded. */
+  options?: { id: string; value: string; for?: string[]; not_for?: string[]; hidden?: boolean }[];
+  /** The types (and subtypes) the field is asked of, or not — set by the packages (no PBS on a switch). `hidden`:
+   *  not asked of this type; a value already recorded is still shown. */
+  for?: string[];
+  not_for?: string[];
+  hidden?: boolean;
   referenceType?: string;
   referenceSchemaUid?: string;
   includeChildren?: boolean;
@@ -16,6 +24,10 @@ export interface SchemaAttribute {
   minCardinality?: number;
   maxCardinality?: number;
   regex?: string;
+  /** a check ARGUS implements (it.mac_address, core.url…): GET /v1/schemas/attribute-checks */
+  validator?: string;
+  /** a number's unit (kVA, TB), shown beside it */
+  unit?: string;
   readOnly?: boolean;
   visible?: boolean;
   order?: number;

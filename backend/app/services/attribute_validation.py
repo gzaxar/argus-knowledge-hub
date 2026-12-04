@@ -32,10 +32,12 @@ def _descendant_schema_uids(db: Session, root_uid: str) -> set[str]:
     return result
 
 
-def effective_attributes(db: Session, schema: Schema) -> list[dict]:
+def effective_attributes(db: Session, schema: Schema, offered: bool = False) -> list[dict]:
     """A schema's own attributes plus everything inherited from its ancestor
     chain (root-most first). A child redefining an ancestor's key overrides
-    it in place rather than duplicating it."""
+    it in place rather than duplicating it. `offered`: an enumeration keeps only the options offered to this type
+    (an option `for` other types, or `not_for` this one or an ancestor, is left out) — what to propose, not what
+    a stored value may be."""
     chain: list[Schema] = []
     seen: set[str] = set()
     current: Optional[Schema] = schema
@@ -51,7 +53,43 @@ def effective_attributes(db: Session, schema: Schema) -> list[dict]:
             key = attr.get("key") or attr.get("name")
             if key:
                 merged[key] = attr
-    return list(merged.values())
+    if not offered:
+        return list(merged.values())
+    lineage = {s.name for s in chain}
+    return [offered_options(a, lineage) for a in merged.values() if offered_to(a, lineage)]
+
+
+def offered_to(item: dict, lineage: set) -> bool:
+    """Whether an attribute or an option scoped `for` / `not_for` types is offered to a type of this lineage."""
+    return (not item.get("for") or bool(lineage & set(item["for"]))) and not lineage & set(item.get("not_for") or [])
+
+
+def offered_options(attr: dict, lineage: set) -> dict:
+    """An enumeration with only the options a type of this lineage (its name and its ancestors') is offered."""
+    opts = attr.get("options") or []
+    if not any(isinstance(o, dict) and (o.get("for") or o.get("not_for")) for o in opts):
+        return attr
+    keep = [o for o in opts if isinstance(o, dict) and offered_to(o, lineage)]
+    return {**attr, "options": keep}
+
+
+def _same_shared_type(db: Session, attr: dict, target: Asset) -> bool:
+    """A global record of the type the field names, held by another workspace — a Product Model of the shared
+    catalogue for a workspace that keeps its own Product Model type: the same type, by name (or one of its
+    subtypes, when the field takes them)."""
+    want = attr.get("referenceType")
+    if not want or not target.is_global:
+        return False
+    schema = db.get(Schema, target.schema_uid) if target.schema_uid else None
+    seen: set[str] = set()
+    while schema is not None and schema.uid not in seen:
+        if schema.name == want:
+            return True
+        if not attr.get("includeChildren"):
+            return False
+        seen.add(schema.uid)
+        schema = db.get(Schema, schema.parent_schema_uid) if schema.parent_schema_uid else None
+    return False
 
 
 def _is_reference_visible(db: Session, target: Asset, workspace_id: str) -> bool:
@@ -179,7 +217,7 @@ def _check_single_attribute(
                 allowed |= _descendant_schema_uids(db, ref_schema_uid)
             for v in values:
                 target = db.get(Asset, v)
-                if target is None or target.schema_uid not in allowed:
+                if target is None or (target.schema_uid not in allowed and not _same_shared_type(db, attr, target)):
                     return f"{name} must reference an object of the correct type"
                 if not _is_reference_visible(db, target, workspace_id):
                     return f"{name} references an object that is not accessible"
@@ -235,6 +273,10 @@ def check_attributes(
             continue
         if attr.get("type") == "enumeration" and attributes.get(key) not in (None, "", []):
             attributes[key] = choice_value(attr, attributes[key])
+        if attr.get("validator") and attributes.get(key) not in (None, "", []):
+            # A MAC, an address, a name kept one way however it was typed (packages/validators.NORMALIZERS).
+            from app.packages.validators import normalize
+            attributes[key] = normalize(attr["validator"], attributes[key])
         msg = _check_single_attribute(
             db, attr, attributes.get(key), workspace_id, owner, schema.uid, exclude_uid,
             skip_reference, schema_uid_attr, skip_unique,

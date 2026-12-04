@@ -35,12 +35,13 @@ describe("an export that is not ready", () => {
     vi.spyOn(portabilityApi, "config").mockResolvedValue({ policy: { profile: "trusted", retention_days: 1, blob_readers: [],
       relaxations: [] } } as never);
     vi.spyOn(portabilityApi, "manifest").mockResolvedValue(null as never);
-    const again = vi.spyOn(portabilityApi, "decideExport").mockResolvedValue({ ...waiting, analysis: { ...waiting.analysis, ready: true } });
+    // Analysing again is a job of its own now (with its progress shown), not a decision.
+    const again = vi.spyOn(portabilityApi, "exportJob").mockResolvedValue({ id: "job-1", action: "analyse", state: "running" } as never);
     renderWith(<ExportDetailPage />);
     expect(await screen.findByText(/5541 attachment file\(s\) are missing from storage \(listed/)).toBeInTheDocument();
     expect(screen.queryByText(/need an outcome/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Analyse again" }));
-    await waitFor(() => expect(again).toHaveBeenCalledWith("exp-1", {}));
+    await waitFor(() => expect(again).toHaveBeenCalledWith("exp-1", "analyse"));
   });
 });

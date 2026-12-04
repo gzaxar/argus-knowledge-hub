@@ -21,7 +21,7 @@ from app.packages import available, load, validate
 from app.packages import install as installer
 from app.packages.__main__ import main as cli
 from app.services import asset_types
-from tests.package_parity import FIXTURES, before_2_2, before_2_3, seed_every_way
+from tests.package_parity import FIXTURES, before_2_2, before_2_3, before_2_4, seed_every_way
 
 client = TestClient(app)
 
@@ -157,7 +157,7 @@ def _as_before(schema: dict) -> dict:
         if a.get("key") in ("argus_impact", "argus_criticality", "argus_source") and a.get("options"):
             a["options"] = sorted((o for o in a["options"] if o.get("id") not in NEUTRAL_OPTIONS),
                                   key=lambda o: o["id"])
-        attrs.append(before_2_2(a))
+        attrs.append(before_2_2(before_2_4(a)))
     s["attributes"] = before_2_3(s["name"], attrs)
     if s["name"] in MADE_CONCRETE:
         s["is_concrete"] = False

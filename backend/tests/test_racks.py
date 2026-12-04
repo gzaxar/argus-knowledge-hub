@@ -57,6 +57,10 @@ def test_a_unit_takes_its_units_and_the_model_suggests_the_height(world):
     assert (m["start_u"], m["height_u"], m["top_u"], m["face"]) == (3, 2, 4, "front")
     assert view["used_units"] == {"front": 2, "rear": 0}
     assert view["free"]["front"] == [{"from_u": 1, "to_u": 2, "units": 2}, {"from_u": 5, "to_u": 12, "units": 8}]
+    # Mounted, it is located in the rack: one answer to "where is it".
+    db = SessionLocal()
+    assert db.get(Asset, w["server"]).attributes.get("argus_location") == w["rack"]
+    db.close()
     # The suggestion is only that: the person mounting it says 3.
     r = go(w, [{"op": "place", "asset_uid": w["server"], "start_u": 3, "height_u": 3}])
     assert r.json()["elevation"]["mountings"][0]["top_u"] == 5

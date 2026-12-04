@@ -29,7 +29,9 @@ function AttributeRow({
   watched,
   allSchemas,
   currentWorkspaceId,
+  checks,
 }: {
+  checks: { id: string; checks: string }[];
   control: Control<SchemaInput>;
   register: UseFormRegister<SchemaInput>;
   setValue: UseFormSetValue<SchemaInput>;
@@ -160,6 +162,44 @@ function AttributeRow({
         </div>
       )}
 
+      <details className="pl-1 text-xs text-slate-500" open={!!(watched?.description || watched?.unit || watched?.group
+        || watched?.indexed || watched?.readOnly || watched?.validator)}>
+        <summary className="cursor-pointer">More: description, unit, group, search, check</summary>
+        <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
+          <label className="sm:col-span-2">Description <span className="text-slate-400">— shown under the field on forms</span>
+            <input {...register(`attributes.${index}.description` as const)} placeholder="What to write here, and where to find it"
+                   className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-sm" />
+          </label>
+          {(watched?.type === "integer" || watched?.type === "float") && (
+            <label>Unit
+              <input {...register(`attributes.${index}.unit` as const)} placeholder="kVA, TB, A…"
+                     className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-sm" />
+            </label>
+          )}
+          <label>Group <span className="text-slate-400">— fields shown together</span>
+            <input {...register(`attributes.${index}.group` as const)} placeholder="e.g. Power"
+                   className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-sm" />
+          </label>
+          {(watched?.type === "string" || watched?.type === "text") && (
+            <label>Check
+              <select {...register(`attributes.${index}.validator` as const)}
+                      className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-sm">
+                <option value="">— none —</option>
+                {checks.map((c) => <option key={c.id} value={c.id}>{c.checks}</option>)}
+              </select>
+            </label>
+          )}
+          <label className="flex items-center gap-1">
+            <input type="checkbox" {...register(`attributes.${index}.indexed` as const)} />
+            searchable — found by the search box and filters
+          </label>
+          <label className="flex items-center gap-1">
+            <input type="checkbox" {...register(`attributes.${index}.readOnly` as const)} />
+            read-only — filled by an import, not typed
+          </label>
+        </div>
+      </details>
+
       {watched?.type === "reference" && (
         <div className="flex items-center gap-2 pl-1">
           <label className="shrink-0 text-xs text-slate-500">References</label>
@@ -197,6 +237,7 @@ export function SchemaForm() {
   const currentWorkspaceId =
     profile?.authType === "oidc" ? profile.activeWorkspaceId : me.data?.workspace_id;
 
+  const checks = useQuery({ queryKey: ["attribute-checks"], queryFn: schemasApi.attributeChecks, staleTime: Infinity });
   const existing = useQuery({
     queryKey: ["schemas", uid],
     queryFn: () => schemasApi.get(uid!),
@@ -379,6 +420,7 @@ export function SchemaForm() {
                 watched={watchedAttributes?.[index]}
                 allSchemas={allSchemas.data ?? []}
                 currentWorkspaceId={currentWorkspaceId}
+                checks={checks.data ?? []}
               />
             ))}
             {fields.length === 0 && (

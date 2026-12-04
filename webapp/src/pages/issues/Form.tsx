@@ -64,6 +64,7 @@ export function IssueForm() {
       if (field === "schema_uid") setSchemaUid(String(value ?? ""));
       else if (field === "title") setTitle(String(value ?? ""));
       else if (field === "description") setDescription(String(value ?? ""));
+      else if (field === "priority") setPriority(String(value ?? ""));
       else if (field === "asset_uid" && value) {
         const uid = String(value);
         setAssetUids((current) => [uid, ...current.filter((u) => u !== uid)]);
