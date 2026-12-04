@@ -261,6 +261,22 @@ def scene(db: Session, plan: FloorPlan, may: Callable[[Asset], bool], *, may_rea
     relations between everything the plan shows (where things are is shown by placing them, not as lines)."""
     view = layers(db, plan, may, may_read_tickets=may_read_tickets, activities_of=activities_of)
     mpp, known = metres_per_px(plan)
+    # On a plan ARGUS drew, its rooms stand as glass walls too, from the drawing — a room with an outline on the map
+    # is already among the outlines. A room's record is then its walls, not a point of its own in the middle.
+    walled = {s["uid"] for s in view["outlines"]}
+    drawn_rooms = []
+    for r in (indoor._drawing(plan) or {}).get("rooms", []):
+        x, y, w, h = r["box"]
+        rec = db.get(Asset, r["record"]) if r.get("record") else None
+        if rec is not None and (rec.deleted_at is not None or not may(rec)):
+            rec = None
+        if rec is not None and rec.uid in walled:
+            continue
+        drawn_rooms.append({"uid": rec.uid if rec else None, "key": rec.key if rec else None,
+                            "name": r.get("name") or (rec.name if rec else ""), "type": rec.type if rec else "Room",
+                            "layer": "places", "points": [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]})
+    as_walls = {d["uid"] for d in drawn_rooms if d["uid"]}
+    view["items"] = [i for i in view["items"] if i["uid"] not in as_walls]
     units = []
     for unit_uid, rack_uid in view["held"].items():
         a = db.get(Asset, unit_uid)
@@ -270,10 +286,11 @@ def scene(db: Session, plan: FloorPlan, may: Callable[[Asset], bool], *, may_rea
                       "start_u": m.start_u if m else None, "height_u": m.height_u if m else None,
                       "face": m.face if m else None, "kind": m.kind if m else None})
     shown = {i["uid"] for i in view["items"]} | {u["uid"] for u in units} | \
-        {s["uid"] for s in view["outlines"] + view["routes"]}
+        {s["uid"] for s in view["outlines"] + view["routes"]} | as_walls
     edges = []
     if shown:
         for r in db.scalars(select(Relation).where(Relation.from_asset_uid.in_(shown), Relation.to_asset_uid.in_(shown),
                                                    Relation.relation_type.notin_(NOT_DRAWN))):
             edges.append({"from": r.from_asset_uid, "to": r.to_asset_uid, "type": r.relation_type})
-    return {**view, "metres_per_px": mpp, "scale_known": known, "units": units, "relations": edges}
+    return {**view, "metres_per_px": mpp, "scale_known": known, "units": units, "relations": edges,
+            "drawn_rooms": drawn_rooms}

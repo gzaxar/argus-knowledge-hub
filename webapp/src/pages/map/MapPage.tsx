@@ -345,7 +345,7 @@ export function MapPage() {
       </aside>
       <div className="relative min-h-0 min-w-0 flex-1">
         <MapContainer center={START} zoom={16} className="h-full w-full" ref={setMap}>
-          <TileLayer url={MAP_TILES.url} attribution={MAP_TILES.attribution} maxZoom={20} />
+          <TileLayer url={MAP_TILES.url} attribution={MAP_TILES.attribution} maxNativeZoom={MAP_TILES.maxNativeZoom} maxZoom={20} />
           <Bounds onChange={(b) => setBbox([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()])} />
           {centre && <Circle center={centre} radius={radius} pathOptions={{ color: "#f59e0b", fillOpacity: 0.05 }} />}
           {floor && (plans.data ?? []).filter((p) => floorOf(p) === floor && p.corners).map((p) => <PlanOverlay key={p.uid} plan={p} />)}
