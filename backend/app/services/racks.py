@@ -25,6 +25,9 @@ NOT_MOUNTED = RACK_TYPES | {
     "Ethernet Cable", "Fibre Cable", "Fibre Link", "Software Product", "Software License", "Network Segment", "IT Service", "Product Model", "Vendor", "Organization",
     "Contract", "Purchase Order", "Invoice", "Budget Line", "Software Version", "Software Licence", "Installation",
     "Equipment Position", "Work Package", "Virtual Machine",
+    # Records about equipment, not equipment: a registered address, a certificate.
+    "Record", "IT Record", "Address Record", "Commissioning Record", "Inspection Certificate",
+    "Pressure Equipment Certificate",
 }
 
 
