@@ -5,7 +5,7 @@ Only known panel types get presentation; metadata is never emitted as prose.
 No source CSS or remote resources are introduced here.
 """
 from dataclasses import dataclass, field
-from html import unescape
+from html import escape, unescape
 from html.parser import HTMLParser
 import re
 
@@ -102,8 +102,23 @@ def _normalize(source):
                     if re.fullmatch(r'#[0-9a-fA-F]{6}', colour):
                         background = colour[1:].lower()
                 if background:
+                    icons = {'info': 'ℹ️', 'note': '📝', 'success': '✅',
+                             'warning': '⚠️', 'error': '❌'}
+                    # Transfer only icon fields. The panel helper validates emoji
+                    # values before rendering; no arbitrary HTML or URL is used.
+                    icon = icons.get(attributes.get('panel-type'), '')
+                    icon_params = ('<ac:parameter ac:name="panelIconText">' + escape(icon)
+                                   + '</ac:parameter>') if icon else ''
+                    if attributes.get('panel-type') == 'custom':
+                        for source_key, parameter in [('panel-icon-text', 'panelIconText'),
+                                                      ('panel-icon-id', 'panelIconId'),
+                                                      ('panel-icon', 'panelIcon')]:
+                            value = attributes.get(source_key, '')
+                            if value:
+                                icon_params += ('<ac:parameter ac:name="' + parameter + '">'
+                                                + escape(value) + '</ac:parameter>')
                     return ('<ac:structured-macro ac:name="panel">'
-                            '<ac:parameter ac:name="bgColor">#' + background + '</ac:parameter>'
+                            '<ac:parameter ac:name="bgColor">#' + background + '</ac:parameter>' + icon_params +
                             '<ac:rich-text-body>' + contents(body) + '</ac:rich-text-body>'
                             '</ac:structured-macro>')
             # Unsupported node types use a single fallback when present. If no
