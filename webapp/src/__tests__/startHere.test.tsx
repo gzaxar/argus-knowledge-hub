@@ -40,4 +40,19 @@ describe("Start here", () => {
     expect(screen.queryByRole("heading", { name: "Start here" })).toBeNull();
     expect(localStorage.getItem("argus.start-here.hidden.lab")).toBe("1");
   });
+
+  it("offers a service in the site's help centre, or says the workspace needs a site first", () => {
+    const { unmount } = show([step("ticket"), step("service", 0, { site_id: "lnf", may_manage: true, optional: true })]);
+    expect(screen.getByRole("link", { name: "Create a service" }))
+      .toHaveAttribute("href", "/sites/lnf/service-desk?new=1&provider=lab");
+    unmount();
+    show([step("ticket"), step("service", 0, { site_id: null, is_admin: true, optional: true })]);
+    expect(screen.getByText(/at no site yet/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Put it at a site" })).toHaveAttribute("href", "/admin/workspaces");
+  });
+
+  it("does not stay open for a service only, a step not every workspace takes", () => {
+    const { container } = show([step("places", 1), step("service", 0, { site_id: "lnf", optional: true })]);
+    expect(container).toBeEmptyDOMElement();
+  });
 });

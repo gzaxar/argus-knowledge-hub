@@ -2617,6 +2617,11 @@
             "title": "File",
             "type": "string"
           },
+          "hint": {
+            "default": "",
+            "title": "Hint",
+            "type": "string"
+          },
           "item": {
             "default": "",
             "title": "Item",
@@ -72286,6 +72291,81 @@
           }
         ],
         "summary": "Create Schema",
+        "tags": [
+          "schemas"
+        ]
+      }
+    },
+    "/v1/schemas/attribute-checks": {
+      "get": {
+        "description": "The checks a field may be given (a MAC, an IP address, a web address…): code, not a pattern to write\n(app/packages/validators.py). A value is kept one way under some of them (aa:bb:cc:dd:ee:ff).",
+        "operationId": "attribute_checks_v1_schemas_attribute_checks_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Response Attribute Checks V1 Schemas Attribute Checks Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Attribute Checks",
         "tags": [
           "schemas"
         ]

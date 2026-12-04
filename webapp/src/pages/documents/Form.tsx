@@ -290,7 +290,7 @@ export function DocumentForm() {
             <span className="block text-xs text-slate-500">
               {confidentiality === "riservato"
                 ? "Not available for a riservato document — confidential and readable everywhere cannot both be true."
-                : "For documentation that covers more than one beamline. Other workspaces can read it; editing stays here."}
+                : "For documentation other teams need too (a policy, a shared procedure). Other workspaces can read it; editing stays here."}
             </span>
           </span>
         </label>

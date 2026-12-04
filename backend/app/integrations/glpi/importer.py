@@ -225,6 +225,7 @@ def _custom(snapshot: dict, itemtype: str, row: dict, ctx: m.Context, approved: 
     fields = (approved.get("fields") or {}).get(itemtype) or {}
     options = (approved.get("options") or {}).get(itemtype) or {}
     attrs = {"argus_source": "GLPI", "glpi_url": m.url(snapshot["instance"], itemtype, gid, system)}
+    attrs["inventory_url"] = attrs["glpi_url"]          # the unit's inventory link is its GLPI page: one link
     if row.get("date_mod"):
         attrs["argus_source_ref"] = str(row["date_mod"])
     mapped = m.Mapped(ref=m.ref(ctx.instance, itemtype, gid), itemtype=itemtype, glpi_id=gid,

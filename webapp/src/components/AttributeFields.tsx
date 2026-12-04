@@ -41,6 +41,7 @@ function Field({ attr, value, onChange }: { attr: SchemaAttribute; value: unknow
     <div>
       <label className="block text-xs font-medium text-slate-500">
         {attr.name}
+        {attr.unit && !attr.name.includes(attr.unit) && <span className="font-normal text-slate-400"> ({attr.unit})</span>}
         {attr.required && <span className="text-red-500"> *</span>}
       </label>
       {attr.description && <p className="text-[11px] text-slate-400">{attr.description}</p>}
@@ -63,7 +64,10 @@ export function AttributeFields({ attrs, values, onChange }: {
     <div className="space-y-3">
       {/* A field only a source fills (a GLPI link, a source revision) is shown once it has a value: empty, it is a
           greyed box nobody can type in. */}
-      {blocks(orderedFields(attrs.filter((a) => !a.readOnly || !empty(values[keyOf(a)])))).map((b, i) => {
+      {/* Nor is a field the packages do not ask of this type (no PBS on a switch), unless it already has a value. */}
+      {/* A GLPI record's inventory link is its GLPI page: shown once. */}
+      {blocks(orderedFields(attrs.filter((a) => ((!a.readOnly && !a.hidden) || !empty(values[keyOf(a)]))
+                                         && !(keyOf(a) === "glpi_url" && values.glpi_url === values.inventory_url)))).map((b, i) => {
         const fields = b.attrs.map((a) => (
           <Field key={keyOf(a)} attr={a} value={values[keyOf(a)]} onChange={(v) => onChange(keyOf(a), v)} />
         ));

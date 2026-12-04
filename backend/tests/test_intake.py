@@ -866,3 +866,26 @@ def test_a_place_the_description_names_is_proposed_as_where_the_unit_is(model):
                     json={"text": f"An ion pump on the gun of the linac in hall B{tag.upper()}-HALL."})
     out = r.json()
     assert "key" not in out["fields"] and any(d["field"] == "key" for d in out["dropped"])
+
+
+def test_a_report_gets_a_priority_from_who_and_what_is_stopped(world, model):
+    """The assistant proposes one of the workspace's priorities — never a word that is not one of them."""
+    from app.models.global_value import GlobalValue
+    w = world
+    answer, seen = model
+    db = SessionLocal()
+    if db.query(GlobalValue).filter_by(workspace_id=w["ws"], applies_to="tickets", key="priority").first() is None:
+        db.add(GlobalValue(uid=str(uuid.uuid4()), workspace_id=w["ws"], name="Priority", key="priority",
+                           type="enumeration", applies_to="tickets",
+                           options=[{"id": "low", "value": "Low"}, {"id": "high", "value": "High"}]))
+        db.commit()
+    db.close()
+    answer({"title": "Intranet down", "priority": "high", "evidence": {"priority": "down for everyone"},
+            "confidence": {"priority": 0.8}})
+    out = client.post("/v1/intake/assist/ticket", headers=w["headers"],
+                      json={"text": "The intranet is down for everyone since 8:30."}).json()
+    assert out["fields"]["priority"]["value"] == "high" and out["fields"]["priority"]["label"] == "High"
+    assert "Priorities: low (Low), high (High)" in seen["user"]
+    answer({"title": "Intranet down", "priority": "urgentissimo"})
+    out = client.post("/v1/intake/assist/ticket", headers=w["headers"], json={"text": "The intranet is down."}).json()
+    assert "priority" not in out["fields"] and any(d["field"] == "priority" for d in out["dropped"])

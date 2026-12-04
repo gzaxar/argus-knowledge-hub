@@ -276,6 +276,8 @@ function authHeaders(session: { token: string; workspaceId?: string }): HeadersI
 
 export const schemasApi = {
   list: () => request<AppSchema[]>("/v1/schemas"),
+  /** The checks a field may be given (MAC, IP address, web address…). */
+  attributeChecks: () => request<{ id: string; checks: string; normalizes: boolean }[]>("/v1/schemas/attribute-checks"),
   get: (uid: string) => request<AppSchema>(`/v1/schemas/${uid}`),
   create: (input: SchemaInput) =>
     request<AppSchema>("/v1/schemas", { method: "POST", body: json(input) }),

@@ -151,8 +151,23 @@ def kind_uid(workspace_id: str, area: str, name: str) -> str:
         document_types.type_uid(workspace_id, name)
 
 
+def only_narrows(option: dict) -> bool:
+    """An extension's option that only keeps an option of a dependency from some types (`not_for`, no `for`)."""
+    return bool(option.get("not_for")) and not option.get("for")
+
+
+def scope_option(have: dict, extra: dict) -> dict:
+    """An option as it is, with the types it is offered to (`for`) or not (`not_for`) another package adds: the
+    names are united, so two packages can each scope it."""
+    out = dict(have)
+    for scope in ("for", "not_for"):
+        if extra.get(scope):
+            out[scope] = sorted(set(have.get(scope) or []) | set(extra[scope]))
+    return out
+
+
 def _merge_attributes(schema: Schema, attrs: list[dict], options: Optional[dict] = None,
-                      usable: Optional[dict] = None) -> list[str]:
+                      usable: Optional[dict] = None, scope: Optional[dict] = None) -> list[str]:
     """Add to a type what it lacks — attributes by key, options of its enumerations by id — never changing what
     it has (the workspace's own edits included). Returns what was added."""
     from sqlalchemy.orm.attributes import flag_modified
@@ -172,10 +187,29 @@ def _merge_attributes(schema: Schema, attrs: list[dict], options: Optional[dict]
             if a.get("key") != key:
                 continue
             present = {o.get("id") for o in a.get("options") or []}
-            new = [dict(o) for o in extra if o["id"] not in present]
+            # An option given only `not_for` narrows one a dependency defines: never added where the type lacks it.
+            new = [dict(o) for o in extra if o["id"] not in present and not only_narrows(o)]
             if new:
                 a["options"] = [*(a.get("options") or []), *new]
                 added += [f"{key}:{o['id']}" for o in new]
+            for o in extra:
+                if o["id"] in present and (o.get("for") or o.get("not_for")):
+                    opts = list(a.get("options") or [])
+                    for i, have_o in enumerate(opts):
+                        if have_o.get("id") == o["id"]:
+                            scoped = scope_option(have_o, o)
+                            if scoped != have_o:
+                                opts[i] = scoped
+                                added.append(f"{key}:{o['id']}:scoped")
+                    a["options"] = opts
+    # An attribute another package defines, shown to fewer types by this one (it 1.2: no PBS on a switch).
+    for key, sc in (scope or {}).items():
+        for i, a in enumerate(have):
+            if a.get("key") == key:
+                scoped = scope_option(a, sc)
+                if scoped != a:
+                    have[i] = scoped
+                    added.append(f"{key}:scoped")
     if added:
         schema.attributes = have
         flag_modified(schema, "attributes")
@@ -211,7 +245,7 @@ def apply_extensions(db: Session, workspace_id: str, p: Package, scope: Optional
             schema = db.get(Schema, kind_uid(workspace_id, e.area, e.type))
         if schema is None or schema.workspace_id != workspace_id:
             continue
-        out += [f"{e.type}.{k}" for k in _merge_attributes(schema, e.attributes, e.options, usable)]
+        out += [f"{e.type}.{k}" for k in _merge_attributes(schema, e.attributes, e.options, usable, e.scope)]
     return out
 
 

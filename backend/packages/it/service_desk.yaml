@@ -73,3 +73,27 @@ roles:
     tickets: [read, create]
     documents: [read]
     restricted: [license_keys, costs]
+
+# Since 1.2, what an IT service writes about itself beside the core's runbooks, procedures and manuals.
+document_types:
+  kinds:
+    - name: "Service Description"
+      description: "What an IT service offers, to whom, when, and how to ask for it: the service catalogue's page."
+      icon: tabler/file-description
+      attributes:
+        - {key: service_hours, name: Service hours}
+        - {key: service_owner, name: Service owner, type: user}
+    - name: "Service Level Agreement"
+      description: "What the service promises its users: availability, response and resolution times, and how they are measured."
+      icon: tabler/clock
+      attributes:
+        - {key: availability_target, name: Availability target}
+        - {key: response_time, name: Response time}
+        - {key: valid_until, name: Valid until, type: date}
+    - name: "Disaster Recovery Plan"
+      description: "How a service is brought back after losing a site, a system or its data: what first, by whom, from which backup."
+      icon: tabler/shield-check
+      attributes:
+        - {key: rto, name: Recovery time objective (RTO)}
+        - {key: rpo, name: Recovery point objective (RPO)}
+        - {key: last_tested, name: Last tested, type: date}

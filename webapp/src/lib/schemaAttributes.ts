@@ -6,7 +6,7 @@ import { AppSchema, SchemaAttribute } from "../api/types";
  * `effective_attributes` used for validation, so what you see here is what
  * gets enforced on save. */
 export function effectiveAttributes(
-  schema: Pick<AppSchema, "uid" | "attributes" | "parent_schema_uid"> | undefined,
+  schema: Pick<AppSchema, "uid" | "attributes" | "parent_schema_uid"> & { name?: string } | undefined,
   allSchemas: AppSchema[] | undefined,
 ): SchemaAttribute[] {
   if (!schema) return [];
@@ -29,7 +29,25 @@ export function effectiveAttributes(
       if (key) merged.set(key, attr);
     }
   }
-  return Array.from(merged.values());
+  const lineage = new Set(chain.map((s) => (s as { name?: string }).name).filter((n): n is string => !!n));
+  return Array.from(merged.values()).map((a) => scopedOptions(a, lineage));
+}
+
+function offeredTo(x: { for?: string[]; not_for?: string[] }, lineage: Set<string>): boolean {
+  return (!x.for || x.for.some((t) => lineage.has(t))) && !(x.not_for ?? []).some((t) => lineage.has(t));
+}
+
+/** An enumeration's options as this type is offered them: one `for` other types, or `not_for` this one (or an
+ *  ancestor of it), is hidden — kept, so a value already recorded still reads as its option. */
+export function scopedOptions(attr: SchemaAttribute, lineage: Set<string>): SchemaAttribute {
+  if ((attr.for || attr.not_for) && !offeredTo(attr, lineage)) attr = { ...attr, hidden: true };
+  if (!attr.options?.some((o) => o.for || o.not_for)) return attr;
+  return {
+    ...attr,
+    options: attr.options.map((o) => {
+      return offeredTo(o, lineage) ? o : { ...o, hidden: true };
+    }),
+  };
 }
 
 /** A Product Model has one vendor: the Vendor record it points at. The type's text `vendor` is that record's name

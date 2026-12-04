@@ -73,6 +73,14 @@ def _get_visible_schema(uid: str, workspace_id: str, db: Session) -> Schema:
     return schema
 
 
+@router.get("/attribute-checks")
+def attribute_checks(_workspace_id: str = Depends(require_permission("read"))) -> list[dict]:
+    """The checks a field may be given (a MAC, an IP address, a web address…): code, not a pattern to write
+    (app/packages/validators.py). A value is kept one way under some of them (aa:bb:cc:dd:ee:ff)."""
+    from app.packages.validators import NORMALIZERS, describe
+    return [{**c, "normalizes": c["id"] in NORMALIZERS} for c in describe()]
+
+
 @router.get("/{uid}", response_model=SchemaOut)
 def get_schema(
     uid: str, workspace_id: str = Depends(require_permission("read")), db: Session = Depends(get_db)

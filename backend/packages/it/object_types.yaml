@@ -9,12 +9,12 @@ object_types:
       abstract: true
       icon: tabler/device-desktop
       attributes:
-        - {key: hostname, name: Hostname, indexed: true}
-        - {key: fqdn, name: FQDN, indexed: true}
-        - {key: ip, name: IP address (primary), indexed: true}
-        - {key: mac, name: MAC address, indexed: true}
+        - {key: hostname, name: Hostname, indexed: true, validator: it.hostname}
+        - {key: fqdn, name: FQDN, indexed: true, validator: it.fqdn}
+        - {key: ip, name: IP address (primary), indexed: true, validator: it.ip_address}
+        - {key: mac, name: MAC address, indexed: true, validator: it.mac_address}
         - {key: firmware_version, name: Firmware version}
-        - {key: management_url, name: Management URL}
+        - {key: management_url, name: Management URL, validator: core.url}
     - name: "Network Device"
       parent: "IT Equipment"
       description: "A device that carries or converts network traffic."
@@ -85,9 +85,9 @@ object_types:
       icon: tabler/at
       attributes:
         - {key: record_kind, name: Record kind, type: enumeration, options: [{id: registered_node, value: Registered node}, {id: dhcp_lease, value: DHCP lease}, {id: dns_name, value: DNS name}, {id: ethernet_configuration, value: Ethernet configuration}]}
-        - {key: hostname, name: Hostname, indexed: true}
-        - {key: ip, name: IP address, indexed: true}
-        - {key: mac, name: MAC address (as registered), indexed: true}
+        - {key: hostname, name: Hostname, indexed: true, validator: it.hostname}
+        - {key: ip, name: IP address, indexed: true, validator: it.ip_address}
+        - {key: mac, name: MAC address (as registered), indexed: true, validator: it.mac_address}
         - {key: registered_on, name: Registered on, type: date}
         - {key: owner, name: Owner}
     - name: "Firewall"

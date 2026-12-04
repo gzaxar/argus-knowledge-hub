@@ -172,7 +172,9 @@ export function ImportList() {
           <Link
             key={s.source}
             to={
-              "href" in s
+              "workspacePage" in s
+                ? `/workspaces/${encodeURIComponent(workspaceId)}/${s.workspacePage}`
+                : "href" in s
                 ? s.href
                 : "upload" in s && s.upload
                   ? importPaths.markdown(workspaceId)

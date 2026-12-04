@@ -116,13 +116,16 @@ class Extension:
     attributes: list
     options: dict             # attribute key -> [option]
     package: str = ""
+    scope: dict = field(default_factory=dict)   # attribute key -> {for: [types], not_for: [types]}
 
 
 def extensions(package: Package, sets: dict) -> list[Extension]:
     return [Extension(area=str(e.get("area") or "object_types"), type=str(e["type"]),
                       attributes=[attribute(a, sets) for a in e.get("attributes") or []],
                       options={str(k): option_list(v) for k, v in (e.get("options") or {}).items()},
-                      package=package.id)
+                      package=package.id,
+                      scope={str(k): {s: list(v[s]) for s in ("for", "not_for") if v.get(s)}
+                             for k, v in (e.get("scope") or {}).items()})
             for e in package.section("extends") or []]
 
 
