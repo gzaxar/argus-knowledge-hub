@@ -1,0 +1,24 @@
+/* Native imported expand sections use the browser's keyboard-accessible control. */
+.markdown-body details.argus-confluence-expand {
+  margin: .5rem 0;
+  padding: .65rem .85rem;
+  border: 1px solid #cbd5e1;
+  border-radius: .375rem;
+  min-width: 0;
+}
+.markdown-body details.argus-confluence-expand > summary {
+  display: list-item;
+  cursor: pointer;
+  color: #475569;
+  overflow-wrap: anywhere;
+}
+.markdown-body details.argus-confluence-expand[open] > summary {
+  margin-bottom: .65rem;
+}
+.markdown-body li:has(> input[type="checkbox"]),
+.markdown-body li:has(> p > input[type="checkbox"]) {
+  list-style-type: none;
+}
+.markdown-body input[type="checkbox"]:disabled {
+  opacity: 1;
+}
