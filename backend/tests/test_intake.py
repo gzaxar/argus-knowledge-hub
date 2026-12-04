@@ -250,6 +250,23 @@ def test_a_report_becomes_a_ticket_draft_with_causes_only_as_hypotheses(world, m
     assert all(l.get("uid") != w["secret"] for c in out["guide"]["checks"] for l in c.get("links") or [])
 
 
+def test_a_list_field_the_model_gives_as_text_becomes_a_list_the_ticket_accepts(world, model):
+    w = world
+    answer, seen = model
+    answer({"title": "Web server down", "type": "Operational incident",
+            "attributes": {"argus_components": "PSU 2", "argus_impact": "service_down"}})
+    out = client.post("/v1/intake/assist/ticket", headers=w["headers"],
+                      json={"text": "srv-web-01 is down, the iDRAC reports a fault on PSU 2"}).json()
+    f = out["fields"]
+    assert f["attributes.argus_components"]["value"] == ["PSU 2"]
+    assert "argus_components (Components, string, a list)" in seen["user"]
+    created = client.post("/v1/issues", headers=w["headers"], json={
+        "uid": str(uuid.uuid4()), "title": "Web server down", "schema_uid": f["schema_uid"]["value"],
+        "attributes": {"argus_components": f["attributes.argus_components"]["value"],
+                       "occurred_from": {"kind": "date", "nominal": "2026-12-04", "precision": "day"}}})
+    assert created.status_code == 201, created.text
+
+
 def test_the_equipment_a_report_names_is_the_ticket_s_record_not_the_hall_it_is_in(world, model):
     w = world
     answer, _ = model
