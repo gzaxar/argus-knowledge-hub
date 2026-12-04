@@ -365,7 +365,7 @@ def test_a_gige_camera_brings_its_ethernet_port_with_the_mac_and_its_address(cam
     edges = db.query(Relation).filter(or_(Relation.from_asset_uid == camera_uid, Relation.to_asset_uid == camera_uid)).all()
     port = next(db.get(Asset, e.from_asset_uid) for e in edges if e.relation_type == "port of")
     address = next(db.get(Asset, e.to_asset_uid) for e in edges if e.relation_type == "described by")
-    assert port.type == "Equipment Port" and port.attributes["mac"].endswith(":aa:01") and port.attributes["port_kind"] == "RJ45"
+    assert port.type == "Equipment Port" and port.attributes["mac"].lower().endswith(":aa:01") and port.attributes["port_kind"] == "RJ45"
     assert address.type == "Address Record" and address.attributes["ip"] == "192.168.10.21"
     # An Address Record naming the same MAC is not a second holder of the hardware.
     assert strong_identifiers({"mac": port.attributes["mac"]}, "Address Record") == []

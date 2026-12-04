@@ -211,6 +211,6 @@ def test_a_unit_placed_in_a_room_is_located_in_it():
         indoor.place(db, server, place_uid=room.uid, actor="t")
         db.flush()
         db.refresh(server)
-        assert server.attributes.get("argus_location") == room.key
+        assert server.attributes.get("argus_location") == room.uid
     finally:
         _drop(db, ws)

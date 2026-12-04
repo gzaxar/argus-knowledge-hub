@@ -481,11 +481,13 @@ def _follow_location(db: Session, asset: Asset, place: Asset, actor: Optional[st
     if (asset.attributes or {}).get("argus_location") in (place.key, place.name, place.uid) \
             or mounting_of(db, asset.uid) is not None:
         return
+    if place.workspace_id != asset.workspace_id:
+        return              # a place of the site: the placement says it; a reference across workspaces would not
     from app.ledger import service
     try:
         with db.begin_nested():
             service.edit_values(db, asset.workspace_id, actor or "system", asset.uid,
-                                {"attr:argus_location": place.key or place.name}, reason=f"placed in {place.name}")
+                                {"attr:argus_location": place.uid}, reason=f"placed in {place.name}")
     except Exception:  # noqa: BLE001 — no Located in on this type, a frozen workspace, a source owning the field
         pass
 

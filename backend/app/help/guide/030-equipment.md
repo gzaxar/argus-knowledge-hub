@@ -54,7 +54,8 @@ port** and **Add its network address** in the same place.
 ### Where it is, said once
 
 **Located in** is where the unit is. Mounting it in a rack (the rack's elevation, or a rack survey) or placing it in
-a room (*Indoors › Place it inside*) sets it for you: one answer, whichever way it was said. A unit in a rack stays
+a room of its own workspace (*Indoors › Place it inside*) sets it for you: one answer, whichever way it was said
+(a room of the site keeps the placement only). A unit in a rack stays
 located in the rack, which stands in the room.
 
 ### Fields for its domain

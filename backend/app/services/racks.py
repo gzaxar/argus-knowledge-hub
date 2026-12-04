@@ -408,7 +408,7 @@ def follow_location(db: Session, rack: Asset, changes: list[dict], actor: str) -
     the `located in` edge follows. What cannot be written is reported, not hidden: the mounting stands either way."""
     from app.ledger import engine, service
     notes: list[str] = []
-    target = rack.key or rack.name
+    target = rack.uid                       # a reference field holds the record's uid
     for c in changes:
         if c["op"] not in ("place", "shelf") or not c.get("asset_uid"):
             continue
