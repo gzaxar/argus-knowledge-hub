@@ -72,7 +72,8 @@ ASSET_SYSTEM = COMMON + (
 )
 
 TICKET_SYSTEM = COMMON + (
-    "The input is a fault report or a request. Shape: {\"title\": <one line saying what is wrong>, "
+    "The input is a fault report or a request. Shape: {\"title\": <one line saying what is wrong, in the language "
+    "of the input>, "
     "\"type\": <one of the ticket types listed, or null>, \"priority\": <one of the priority ids listed, judged from "
     "who and what is stopped — a service down for everyone, or a safety risk, is high or above; one person slowed "
     "down is low or medium — or null when the text gives no ground for it>, \"occurred_at\": <ISO date or date-time the "

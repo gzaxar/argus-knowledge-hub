@@ -48,13 +48,17 @@ export function WorkspacePicker({
         const remembered = getRememberedWorkspaceId(profile);
         const previous = ws.find((w) => w.id === remembered);
         if (remembered && !previous) forgetRememberedWorkspace(profile);
+        // The installation's catalogue is not a workspace to work in (as in the switcher): offered only when it
+        // is all a person has.
+        const workable = ws.filter((w) => w.role !== "catalogue");
+        const offered = workable.length ? workable : ws;
         // A remembered id is never sent as the active workspace before access is checked.
-        const target = previous ?? (ws.length === 1 ? ws[0] : undefined);
+        const target = previous ?? (offered.length === 1 ? offered[0] : undefined);
         if (target) {
           updateProfile(profile.id, { activeWorkspaceId: target.id });
           onPicked();
         } else {
-          setWorkspaces(ws);
+          setWorkspaces(offered);
         }
       })
       .catch((err) => { if (live) setError(err instanceof Error ? err.message : String(err)); });
