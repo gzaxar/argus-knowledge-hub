@@ -1,7 +1,7 @@
 ---
 title: Documents and the knowledge base
-summary: Browsing, writing and importing procedures, manuals and reports; document hierarchy, previews, revisions, review, publication, confidentiality, sharing and retention.
-keywords: [import fidelity, source comparison, long string, text overflow, wrap long URLs, inline code, Summary field, Confluence AI summary, included excerpts, view selector, view icons, last view, remembered view, browser preference, list tree board, confluence tables, nested tables, merged cells, native confluence import, document types, hierarchy, folder, preview, subsystem, WP, unfiled, full table, list, tree, board, kanban, review board, bacheca, document, documents, logbook, log, running log, shift log, days, rework, raw text, notes, email, e-mail, transcript, minutes, template, templates, variant, rielabora, testo grezzo, procedure, manual, report, knowledge base, revision, draft, submit, review, reject, approval, approve, publish, new revision, edit, retire, confidentiality, riservato, shared, global, retention, markdown, controlled document, attachment, related by meaning, export, pdf, print, download, markdown file, .md, save as pdf]
+summary: Browsing, writing and importing procedures, manuals and reports; code blocks and line numbers; document hierarchy, previews, revisions, review, publication, confidentiality, sharing and retention.
+keywords: [code blocks, line numbers, code line numbers, copy commands, blank lines, numeri di riga, import fidelity, source comparison, long string, text overflow, wrap long URLs, inline code, Summary field, Confluence AI summary, included excerpts, view selector, view icons, last view, remembered view, browser preference, list tree board, confluence tables, nested tables, merged cells, native confluence import, document types, hierarchy, folder, preview, subsystem, WP, unfiled, full table, list, tree, board, kanban, review board, bacheca, document, documents, logbook, log, running log, shift log, days, rework, raw text, notes, email, e-mail, transcript, minutes, template, templates, variant, rielabora, testo grezzo, procedure, manual, report, knowledge base, revision, draft, submit, review, reject, approval, approve, publish, new revision, edit, retire, confidentiality, riservato, shared, global, retention, markdown, controlled document, attachment, related by meaning, export, pdf, print, download, markdown file, .md, save as pdf]
 order: 80
 ---
 
@@ -134,6 +134,38 @@ and re-import limits. An unchanged source version can be skipped: re-running an 
 repair an older flattened table. Corrections to an existing published document go through a new editable
 draft and the normal review workflow; do not delete the document to refresh its layout.
 
+## Confluence images, captions and page columns
+
+With the updated Confluence importer and document viewer, supported two- and three-column source sections
+keep their content in the corresponding columns. Images and their captions stay in their source column.
+On screens up to 640 pixels wide, columns stack in source order so the content remains readable.
+
+Where supported source metadata is available, the importer retains image widths and left, centre or right
+alignment. Images fit within the available column; the result is not a pixel-for-pixel copy of Confluence.
+Captions are retained when explicitly provided by the source. A filename or alternative image text is not
+a substitute for a missing caption. Unsupported layouts and unavailable source excerpts may still require
+manual correction; compare the preview with the original page.
+
+The Markdown body can contain sanitised HTML around images, captions and columns. Use **Preview**, or the
+rendered document page, to check the result. Check image size and alignment, caption text, column order,
+tables and attachment links before submitting a corrected draft. Keep existing working ARGUS attachment
+links when editing the body; an image already attached does not need to be uploaded again just to adjust
+its placement.
+
+An application update does not rewrite saved revisions. If the saved body already contains the supported
+layout metadata, an updated viewer can display it. If an earlier import discarded a caption, width or
+column placement, the viewer cannot reconstruct it: the page needs conversion from the source again, or
+an explicit correction of an editable draft. Re-running an import may skip an unchanged source version,
+even with an overwrite strategy; do not delete the document to force a refresh. Preserve its history and
+follow the normal review and publication workflow.
+
+If a local preview differs from the cloud, confirm the installation, workspace and selected revision first.
+The enhanced import and display require both the updated backend and frontend on that installation.
+A merged pull request, a passing test run or a local code update alone does not confirm a cloud deployment.
+Refresh the browser after the frontend is deployed. This Help section describes the updated behaviour;
+confirm availability on your installation before relying on it. It does not change general rich-table
+width policies or add dynamic attachment-list support.
+
 ## Compare an imported revision with its source
 
 Before working from an imported procedure, open the full document and select the revision you intend to
@@ -178,6 +210,27 @@ This renderer change can improve an existing document without re-importing it. I
 frame, confirm that the updated frontend is running; a backend-only update does not change browser layout.
 An excerpt missing from the saved body is a conversion problem and cannot be recovered by a display fix.
 Use synthetic examples when reporting layout problems; do not publish access credentials or tokens.
+
+## Code blocks and line numbers
+
+Rendered code blocks show line numbers in a separate column. Each block starts at 1, and blank lines
+count too. A final newline does not add an extra numbered row. This applies to blocks with or without a
+language label, including code blocks inside supported imported tables. Inline code within a sentence
+has no line-number column.
+
+To write a code block, put the code between two lines of three backticks. You can add a language name,
+such as `bash`, immediately after the opening backticks. Do not type line-number prefixes into commands:
+ARGUS adds the visual numbers when displaying the block.
+
+The number column is not selectable and is separate from the code. Select the code when copying it;
+the numbers are not part of the command or the saved Markdown. Indentation, backslashes and blank lines
+remain in the code, and long lines scroll horizontally rather than wrapping. Code line numbers are
+separate from the numbered steps of a procedure.
+
+Document pages and previews, Help and Ask ARGUS answers use the shared renderer. Existing code blocks
+can show numbers as soon as the updated frontend is deployed: no document edit, new revision or re-import
+is needed. If the numbers are missing, confirm which installation you opened and refresh the browser.
+Updating only the backend or the Git repository does not update the frontend running in the browser.
 
 ## Import a web page folder
 
@@ -357,6 +410,8 @@ For example, ask **Ask ARGUS**:
 - "Why is an imported instruction duplicated, with a panel identifier in the text?"
 - "How do I compare the source with the selected revision before repairing it?"
 - "Why does a long identifier run outside the document frame?"
+- "Why are code block line numbers missing?"
+- "How do I copy commands without line numbers?"
 
 These questions ask for guidance. To change placement, edit a draft, run an import or submit a revision,
 use the corresponding ARGUS controls with the required permissions; asking for an explanation does not
