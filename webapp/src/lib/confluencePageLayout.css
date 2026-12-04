@@ -1,0 +1,6 @@
+/* Small screens stack imported columns without changing their source order. */
+@media (max-width: 640px) {
+  .argus-confluence-layout {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
