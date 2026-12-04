@@ -447,7 +447,7 @@
     "types": {
       "file": "records/types.jsonl",
       "rows": 116,
-      "sha256": "69a050c93e30aee67e117024e5a196d79e8df8f6bb4d9642ec561415123bae8a"
+      "sha256": "8d18682878e610435a9d0a8699c90bebe55a363c51a05ab022a975667b38c273"
     },
     "workspace": {
       "file": "records/workspace.jsonl",
@@ -457,7 +457,7 @@
     "workspace_packages": {
       "file": "records/workspace_packages.jsonl",
       "rows": 8,
-      "sha256": "a15979b934d82951f75825a571b75ba80663fdb7d5b3b9c38c0c106c1c25c42d"
+      "sha256": "92b2e088adad183654ffc71a38a64a04531fe36dc08af551f9c83d96c8f38e5f"
     }
   },
   "files": [
@@ -1068,8 +1068,8 @@
     },
     {
       "path": "records/types.jsonl",
-      "sha256": "69a050c93e30aee67e117024e5a196d79e8df8f6bb4d9642ec561415123bae8a",
-      "size": 143746
+      "sha256": "8d18682878e610435a9d0a8699c90bebe55a363c51a05ab022a975667b38c273",
+      "size": 145405
     },
     {
       "path": "records/workspace.jsonl",
@@ -1078,7 +1078,7 @@
     },
     {
       "path": "records/workspace_packages.jsonl",
-      "sha256": "a15979b934d82951f75825a571b75ba80663fdb7d5b3b9c38c0c106c1c25c42d",
+      "sha256": "92b2e088adad183654ffc71a38a64a04531fe36dc08af551f9c83d96c8f38e5f",
       "size": 1627
     }
   ],
@@ -1109,9 +1109,9 @@
       "version": "2.0.0"
     },
     {
-      "checksum": "0e429fccc424f1ab000ccaedfa4c38184a98e9433caddee977d6f900af369f52",
+      "checksum": "7b1ef7f7e86d3f44339769125cc772c6baeceaa75093c33ae5c7339cecf223d3",
       "id": "core-objects",
-      "version": "2.3.0"
+      "version": "2.4.0"
     },
     {
       "checksum": "da16f5f399767c53d195468d458d527b3813dbc55c04ec5ce3885e266bdfb6ef",
@@ -1119,9 +1119,9 @@
       "version": "1.0.0"
     },
     {
-      "checksum": "6bbb830b6a4caebbdd4300ab3d8acd81d03ef91a04c47675dd0f402e742dea56",
+      "checksum": "ec344c22615aa2671d161d0d6faa6b12dd435d5441f699ed420ea1d03e504cbd",
       "id": "it",
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "checksum": "63cbf6d75cfd60e16df819c2f8bdf793ffe7e9c0a38382bf53416e7ca07830e4",

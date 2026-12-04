@@ -4,9 +4,9 @@
 {"$row": 13, "checksum": "9c637b3d86552b7220e452f2951478ef76e41d7e5690f0799675a8f808ded24e", "options": {"scope": "all"}, "package_id": "plant", "version": "1.0.0", "workspace_id": "valmora-linac-demo"}
 {"$row": 14, "checksum": "f62f155a74a7e00b41d2d77e45838de1fc22cd3f0854518618154a061c948316", "options": {"scope": "all"}, "package_id": "administration", "version": "1.0.0", "workspace_id": "valmora-linac-demo"}
 {"$row": 1, "checksum": "d45c176e4d9c99917e36703a4a679cfc938f777fd7c472c84e56089169c5dc1a", "options": null, "package_id": "core-facility", "version": "2.0.0", "workspace_id": "valmora-linac-demo"}
-{"$row": 2, "checksum": "0e429fccc424f1ab000ccaedfa4c38184a98e9433caddee977d6f900af369f52", "options": {"scope": "all"}, "package_id": "core-objects", "version": "2.3.0", "workspace_id": "valmora-linac-demo"}
+{"$row": 2, "checksum": "7b1ef7f7e86d3f44339769125cc772c6baeceaa75093c33ae5c7339cecf223d3", "options": {"scope": "all"}, "package_id": "core-objects", "version": "2.4.0", "workspace_id": "valmora-linac-demo"}
 {"$row": 3, "checksum": "da16f5f399767c53d195468d458d527b3813dbc55c04ec5ce3885e266bdfb6ef", "options": {"scope": "all"}, "package_id": "core-records", "version": "1.0.0", "workspace_id": "valmora-linac-demo"}
-{"$row": 4, "checksum": "6bbb830b6a4caebbdd4300ab3d8acd81d03ef91a04c47675dd0f402e742dea56", "options": {"scope": "all"}, "package_id": "it", "version": "1.1.0", "workspace_id": "valmora-linac-demo"}
+{"$row": 4, "checksum": "ec344c22615aa2671d161d0d6faa6b12dd435d5441f699ed420ea1d03e504cbd", "options": {"scope": "all"}, "package_id": "it", "version": "1.2.0", "workspace_id": "valmora-linac-demo"}
 {"$row": 5, "checksum": "042db8dbba0f38d378c042a2432ba21392e8316897f1067f729c39d112848c4e", "options": {"scope": "all"}, "package_id": "safety", "version": "1.0.0", "workspace_id": "valmora-linac-demo"}
 {"$row": 6, "checksum": "365a129ebf29cf9c96262b0ce1569fa137e5ecdb5367bcc8684d8831f9ec1cab", "options": {"scope": "all"}, "package_id": "vacuum-cryo", "version": "1.0.0", "workspace_id": "valmora-linac-demo"}
 {"$row": 7, "checksum": "a88a5db154ed8a4a0b4047ea12dbadb99d3774a1f3576376c0937c8766dd97b0", "options": {"scope": "all"}, "package_id": "optics-alignment", "version": "1.0.0", "workspace_id": "valmora-linac-demo"}
