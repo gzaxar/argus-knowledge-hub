@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { SchemaAttribute } from "../api/types";
 import { AttributeInput } from "./AttributeInput";
 
@@ -34,6 +35,21 @@ export function blocks(attrs: SchemaAttribute[]): Block[] {
     else out.push({ group: null, attrs: [a] });
   }
   return out;
+}
+
+/** A group of fields, folded while empty: it opens by itself when one of them gets a value (or is required),
+ *  and closes only when the person closes it — never under their cursor, when they empty the field they are
+ *  correcting. */
+function Group({ open, summary, children }: { open: boolean; summary: React.ReactNode; children: React.ReactNode }) {
+  const [shown, setShown] = useState(open);
+  useEffect(() => { if (open) setShown(true); }, [open]);
+  return (
+    <details open={shown} onToggle={(e) => setShown((e.currentTarget as HTMLDetailsElement).open)}
+             className="rounded border border-slate-100 bg-slate-50/60 p-2">
+      <summary className="cursor-pointer text-xs font-medium text-slate-600">{summary}</summary>
+      <div className="mt-2 space-y-3">{children}</div>
+    </details>
+  );
 }
 
 function Field({ attr, value, onChange }: { attr: SchemaAttribute; value: unknown; onChange: (v: unknown) => void }) {
@@ -75,15 +91,15 @@ export function AttributeFields({ attrs, values, onChange }: {
         const filled = b.attrs.filter((a) => !empty(values[keyOf(a)])).length;
         const open = b.attrs.some((a) => a.required) || (filled > 0 && !(b.group === "recorded" && hasModel));
         return (
-          <details key={`${b.group}-${i}`} open={open} className="rounded border border-slate-100 bg-slate-50/60 p-2">
-            <summary className="cursor-pointer text-xs font-medium text-slate-600">
-              {GROUP_NAMES[b.group] ?? b.group}
-              <span className="ml-1 font-normal text-slate-400">
-                {filled > 0 ? `${filled} of ${b.attrs.length} filled` : `${b.attrs.length} fields, empty`}
-              </span>
-            </summary>
-            <div className="mt-2 space-y-3">{fields}</div>
-          </details>
+          <Group key={`${b.group}-${i}`} open={open}
+                 summary={<>
+                   {GROUP_NAMES[b.group] ?? b.group}
+                   <span className="ml-1 font-normal text-slate-400">
+                     {filled > 0 ? `${filled} of ${b.attrs.length} filled` : `${b.attrs.length} fields, empty`}
+                   </span>
+                 </>}>
+            {fields}
+          </Group>
         );
       })}
     </div>

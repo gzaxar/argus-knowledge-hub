@@ -73,4 +73,15 @@ describe("restoring a workspace at login", () => {
     expect(picked).not.toHaveBeenCalled();
     expect(getRememberedWorkspaceId(profile)).toBeNull();
   });
+
+  it("does not offer the installation's catalogue as a workspace to work in", async () => {
+    const profile = addOidcProfile("Alice", "https://api.example", "infn", identity);
+    vi.mocked(workspacesApi.listMine).mockResolvedValue([
+      { ...workspace("main"), role: "site" }, { ...workspace("catalogo"), role: "catalogue" }]);
+    vi.mocked(workspacesApi.me).mockResolvedValue({ is_admin: true } as Awaited<ReturnType<typeof workspacesApi.me>>);
+    const picked = vi.fn();
+    render(<WorkspacePicker profile={profile} onPicked={picked} />);
+    await waitFor(() => expect(picked).toHaveBeenCalled());                // the one workspace to work in
+    expect(getActiveProfile()?.activeWorkspaceId).toBe("main");
+  });
 });

@@ -72,7 +72,8 @@ ASSET_SYSTEM = COMMON + (
 )
 
 TICKET_SYSTEM = COMMON + (
-    "The input is a fault report or a request. Shape: {\"title\": <one line saying what is wrong>, "
+    "The input is a fault report or a request. Shape: {\"title\": <one line saying what is wrong, in the language "
+    "of the input>, "
     "\"type\": <one of the ticket types listed, or null>, \"priority\": <one of the priority ids listed, judged from "
     "who and what is stopped — a service down for everyone, or a safety risk, is high or above; one person slowed "
     "down is low or medium — or null when the text gives no ground for it>, \"occurred_at\": <ISO date or date-time the "
@@ -234,7 +235,8 @@ def _describe_menu(menu: dict[str, dict]) -> str:
         extra = ""
         if a.get("type") == "enumeration":
             extra = " one of: " + ", ".join(str(o.get("id")) for o in a.get("options") or [])
-        lines.append(f"- {k} ({a.get('name') or k}, {a.get('type') or 'string'}){extra}")
+        many = ", a list" if a.get("multiValue") or a.get("multi") else ""
+        lines.append(f"- {k} ({a.get('name') or k}, {a.get('type') or 'string'}{many}){extra}")
     return "\n".join(lines)
 
 
@@ -245,6 +247,19 @@ def _label(attr: dict, value) -> Optional[str]:
             if str(o.get("id")) == str(value):
                 return str(o.get("value") or value)
     return None
+
+
+def _suggested(attr: dict, value):
+    """A suggested value as the field takes it: a list attribute gets a list ("PSU 2", "A, B" or ["A", "B"]),
+    each element checked; anything else as _coerce."""
+    if not (attr.get("multiValue") or attr.get("multi")):
+        return _coerce(attr, value)
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    items = value if isinstance(value, list) else str(value).replace(";", ",").split(",")
+    one = {k: v for k, v in attr.items() if k not in ("multiValue", "multi")}
+    out = [c for c in (_coerce(one, i) for i in items) if c is not None]
+    return out or None
 
 
 def _coerce(attr: dict, value):
@@ -369,7 +384,7 @@ def assist_asset(db: Session, workspace_id: str, actor: str, endpoint: Endpoint,
         if attr is None:
             dropped.append({"field": f"attributes.{k}", "reason": "not an attribute of this type"})
             continue
-        value = _coerce({**attr, "key": k}, v)
+        value = _suggested({**attr, "key": k}, v)
         if value is None:
             dropped.append({"field": f"attributes.{k}", "reason": "not a valid value"})
             continue
@@ -656,7 +671,7 @@ def assist_ticket(db: Session, workspace_id: str, actor: str, endpoint: Endpoint
         if attr is None:
             dropped.append({"field": f"attributes.{k}", "reason": "not a field of this ticket"})
             continue
-        value = _coerce({**attr, "key": k}, v)
+        value = _suggested({**attr, "key": k}, v)
         if value is None:
             dropped.append({"field": f"attributes.{k}", "reason": "not a valid value"})
             continue

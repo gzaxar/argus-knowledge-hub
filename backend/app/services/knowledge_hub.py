@@ -531,9 +531,11 @@ def _service_step(db: Session, workspace_id: str, user_id: Optional[str]) -> dic
     user = db.get(User, user_id) if user_id else None
     count = db.scalar(select(func.count()).select_from(ServiceOffering).where(
         ServiceOffering.provider_workspace_id == workspace_id)) or 0
-    return {"key": "service", "count": count, "site_id": site_id, "optional": True,
-            "may_manage": bool(site_id and user is not None and portal.may_manage_user(db, user, site_id)),
-            "is_admin": bool(user is not None and user.is_admin)}
+    may_manage = bool(site_id and user is not None and portal.may_manage_user(db, user, site_id))
+    # Optional for whoever cannot offer it here (no site, not its administrator): it does not keep *Start here*
+    # open for them. For whoever can, it stays until a service is offered — the step a team does last.
+    return {"key": "service", "count": count, "site_id": site_id, "optional": not may_manage,
+            "may_manage": may_manage, "is_admin": bool(user is not None and user.is_admin)}
 
 
 def _branch(types: list[Schema], suffix: str, workspace_id: Optional[str] = None) -> tuple[Optional[Schema], set[str]]:

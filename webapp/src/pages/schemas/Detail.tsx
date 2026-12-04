@@ -422,7 +422,7 @@ export function SchemaDetail() {
             <p className="text-xs text-slate-400">Origin: {originText(schema, currentWs, nameOf)}</p>
           </div>
         </div>
-        <div className="space-x-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Link
             to={`/schemas/${schema.uid}/edit`}
             className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
