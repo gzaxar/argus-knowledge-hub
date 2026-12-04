@@ -76,6 +76,51 @@ _DEFAULTS = {'info': ('ℹ️', 'deebff'), 'note': ('📝', 'eae6ff'),
              'warning': ('⚠️', 'fffae6'), 'tip': ('💡', 'e3fcef'), 'caution': ('⚠️', 'fffae6')}
 
 
+def _safe_panel_emoji(value: str) -> str:
+    """Accept a short Unicode emoji sequence, never markup, URLs or prose."""
+    if not value or len(value) > 32:
+        return ''
+    if not any((unicodedata.category(c) == 'So' or c == 'ℹ') for c in value):
+        return ''
+    if any(not (unicodedata.category(c) in {'So', 'Sk', 'Mn', 'Me'}
+                or c in {'\u200d', 'ℹ'} or c in '0123456789#*') for c in value):
+        return ''
+    return value
+
+
+def _panel_icon(block: str) -> str:
+    # Only parameters belonging to this panel, before its body. A nested panel's
+    # icon must not become the parent's icon.
+    metadata = re.split(r'<ac:rich-text-body\b', block, maxsplit=1, flags=re.I)[0]
+    if _parameter(metadata, 'icon').lower() == 'false':
+        return ''
+    text = _safe_panel_emoji(_parameter(metadata, 'panelIconText'))
+    if text:
+        return text
+    identifier = _parameter(metadata, 'panelIconId')
+    if re.fullmatch(r'[\da-fA-F]{2,6}(?:[-_][\da-fA-F]{2,6})*', identifier):
+        points = [int(part, 16) for part in re.split('[-_]', identifier)]
+        if all(point <= 0x10ffff and not 0xd800 <= point <= 0xdfff for point in points):
+            text = _safe_panel_emoji(''.join(chr(point) for point in points))
+            if text:
+                return text
+    raw = _parameter(metadata, 'panelIcon')
+    text = _safe_panel_emoji(raw)
+    if text:
+        return text
+    name = raw.strip(':').lower().replace('-', '_')
+    return _EMOJI.get(name, '')
+
+
+def _prepend_panel_icon(body: str, icon: str) -> str:
+    # Keep the first paragraph's structure and emphasis. If it starts with a
+    # list/table/another block, place the icon separately instead of inside it.
+    start = re.match(r'\s*<p\b[^>]*>', body, flags=re.I)
+    if start:
+        return body[:start.end()] + escape(icon) + ' ' + body[start.end():]
+    return '<p>' + escape(icon) + '</p>' + body
+
+
 def panel_placeholder(name: str, body: str, block: str, slots: dict) -> str:
     icon, default_bg = _DEFAULTS.get(name, ('', 'f4f5f7'))
     background = _colour(_parameter(block, 'bgColor') or _parameter(block, 'panelBGColor')) or default_bg
@@ -91,6 +136,12 @@ def panel_placeholder(name: str, body: str, block: str, slots: dict) -> str:
         classes += ' argus-confluence-panel-border-' + border
     slots[marker + 'OPEN'] = f'<div class="{classes}">'
     slots[marker + 'CLOSE'] = '</div>'
+    # Custom panels (including normalized ADF panels) carry an explicit icon.
+    # Do not invent a title such as "Note" when none was supplied by the source.
+    if name == 'panel':
+        icon = _panel_icon(block)
+        if icon and not title:
+            body = _prepend_panel_icon(body, icon)
     header = f'<p><strong>{icon + " " if icon else ""}{escape(title)}</strong></p>' if title else ''
     return f'<p>{marker}OPEN</p>{header}{body}<p>{marker}CLOSE</p>'
 
