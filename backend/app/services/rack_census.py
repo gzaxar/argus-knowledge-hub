@@ -146,7 +146,9 @@ def read_photo(db: Session, workspace_id: str, actor: str, image: bytes, mime: s
     draft = {}
     if rack:
         t = db.scalar(select(Schema).where(Schema.workspace_id == workspace_id, Schema.applies_to == "objects",
-                                           Schema.name.in_(racks.RACK_TYPES)).limit(1))
+                                           Schema.name.in_(racks.RACK_TYPES))
+            # The workspace's own Rack before a global one (the product catalogue's), and Rack before its kin.
+            .order_by((Schema.workspace_id == workspace_id).desc(), (Schema.name == "Rack").desc()).limit(1))
         if t is not None:
             draft["schema_uid"] = t.uid
     try:
@@ -796,6 +798,15 @@ def _takes_product_model(db: Session, schema: Schema, pm_uid: str) -> bool:
     return target.schema_uid in allowed
 
 
+def rack_type_of(db: Session, workspace_id: str) -> Optional[Schema]:
+    """The type a surveyed rack is recorded as: the workspace's own Rack, else a global one (the product
+    catalogue's) — so a rack is a record of its workspace's type, with the fields and rules its packages gave it."""
+    return db.scalar(select(Schema).where(
+        or_(Schema.workspace_id == workspace_id, Schema.is_global.is_(True)), Schema.applies_to == "objects",
+        Schema.name.in_(racks.RACK_TYPES))
+        .order_by((Schema.workspace_id == workspace_id).desc(), Schema.uid).limit(1))
+
+
 def apply(db: Session, workspace_id: str, uid: str, identity, actor: str) -> dict:
     """Make it so — or, if the review still finds something, nothing at all."""
     from app.auth import get_current_user_id
@@ -811,9 +822,7 @@ def apply(db: Session, workspace_id: str, uid: str, identity, actor: str) -> dic
     rv = d["rack"].get("values") or {}
     rack_uid = _rack_uid(d)
     if not rack_uid:
-        rack_type = db.scalar(select(Schema).where(
-            or_(Schema.workspace_id == workspace_id, Schema.is_global.is_(True)), Schema.applies_to == "objects",
-            Schema.name.in_(racks.RACK_TYPES)).limit(1))
+        rack_type = rack_type_of(db, workspace_id)
         if rack_type is None:
             raise CensusError("this workspace has no Rack type")
         rack = forms.create_asset(AssetCreate(uid=str(uuid.uuid4()), schema_uid=rack_type.uid, key=rv.get("key") or None,

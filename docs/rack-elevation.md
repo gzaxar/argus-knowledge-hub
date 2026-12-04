@@ -40,7 +40,7 @@ A unit can be in one rack at a time: placing it in another closes its mounting i
 | `GET /v1/racks/{uid}/history` | every mounting the rack has had, newest first |
 | `POST /v1/racks/{uid}/preview` | what a list of operations would do — changes in words, problems, the rack as it would be; writes nothing |
 | `POST /v1/racks/{uid}/apply` | the same operations, all or none (409 with the problems when inconsistent) |
-| `GET /v1/racks/candidates?q=` | records that could be mounted, where each is now, the height its model suggests |
+| `GET /v1/racks/candidates?q=` | records that could be mounted (not places, ports, cables, nor records about equipment such as an address record or a certificate), where each is now, the height its model suggests |
 | `GET /v1/racks/of/{asset_uid}` | where a unit is mounted now |
 
 Operations: `place` (a unit, or `kind: zero_u`), `shelf`, `reserve`, `update` (move or resize a mounting),
