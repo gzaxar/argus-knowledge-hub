@@ -71533,6 +71533,84 @@
         ]
       }
     },
+    "/v1/racks/{uid}/locate": {
+      "post": {
+        "description": "Every unit mounted here gets this rack as its `Located in`, as mounting it through the editor does: for units\nmounted by an import or a script that did not say so. What cannot be written is reported, not hidden.",
+        "operationId": "rack_locate_v1_racks__uid__locate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "uid",
+            "required": true,
+            "schema": {
+              "title": "Uid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Rack Locate",
+        "tags": [
+          "racks"
+        ]
+      }
+    },
     "/v1/racks/{uid}/preview": {
       "post": {
         "description": "What the operations would do: the changes in words, what is wrong, and the rack as it would be. Writes nothing.",
