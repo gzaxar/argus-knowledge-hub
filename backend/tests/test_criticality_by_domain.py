@@ -83,13 +83,10 @@ def test_a_workspace_on_it_1_1_is_scoped_by_upgrading(tmp_path, monkeypatch):
     manifest = yaml.safe_load((it / "package.yaml").read_text())
     manifest["version"] = "1.1.0"
     (it / "package.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
-    glpi = yaml.safe_load((it / "glpi.yaml").read_text())
-    glpi["extends"] = [e for e in glpi["extends"] if e.get("type") not in ("Engineered Item", "Asset")]
-    for e in glpi["extends"]:
-        if e.get("type") == "Item":
-            e.pop("options", None)
-            e.pop("scope", None)
-    (it / "glpi.yaml").write_text(yaml.safe_dump(glpi, sort_keys=False, allow_unicode=True))
+    # 1.1 had none of 1.2's extensions of the generic types (and its GLPI fields are the glpi package's now).
+    ext = yaml.safe_load((it / "it_extensions.yaml").read_text())
+    ext["extends"] = [e for e in ext["extends"] if e.get("type") not in ("Engineered Item", "Asset", "Item")]
+    (it / "it_extensions.yaml").write_text(yaml.safe_dump(ext, sort_keys=False, allow_unicode=True))
     types = yaml.safe_load((it / "object_types.yaml").read_text())          # 1.1 checked no address
     for t in types["object_types"]["types"]:
         for a in t.get("attributes") or []:

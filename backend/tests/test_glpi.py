@@ -35,7 +35,7 @@ def snap(name: str) -> dict:
 def it_ws():
     made = []
 
-    def make(packages=("it",)):
+    def make(packages=("glpi",)):          # the glpi package, on IT and what IT stands on
         w = f"glpi-{secrets.token_hex(3)}"
         db = SessionLocal()
         db.add(Workspace(id=w, name=w))
@@ -383,7 +383,7 @@ def test_an_import_needs_the_it_package_and_installs_nothing(it_ws):
     s = unique_instance(snap("glpi10"))
     db = SessionLocal()
     plan = importer.plan(db, settings(ws, s), s)
-    assert set(plan["workspaces"][ws]["missing_packages"]) == {"it-catalogue", "records"}
+    assert set(plan["workspaces"][ws]["missing_packages"]) == {"it-catalogue", "records", "glpi-provenance"}
     with pytest.raises(MissingPrerequisite):
         importer.run(db, settings(ws, s), s, "tester")
     db.rollback()
@@ -591,3 +591,27 @@ def test_a_restricted_value_is_left_out_of_the_report_for_whoever_may_not_see_it
     out = importer.redact(copy.deepcopy(report), Grants())["workspaces"]["w"]["conflicts"]
     assert out[0]["argus"] == "(restricted)" and out[1]["argus"] == "1"
     assert importer.redact(copy.deepcopy(report), Grants({"license_keys"}))["workspaces"]["w"]["conflicts"][0]["argus"] == "A"
+
+
+def test_a_workspace_with_it_alone_has_no_glpi_and_is_told_to_install_it(it_ws):
+    """GLPI's provenance (its source option, link and unmapped fields) is the glpi package's: a workspace with the
+    IT catalogue but no GLPI has none of it, and a GLPI import there says to install the glpi package."""
+    from app.models.schema import Schema
+    from app.packages.requirements import providers
+    ws = it_ws(packages=("it",))
+    db = SessionLocal()
+    item = db.scalar(select(Schema).where(Schema.workspace_id == ws, Schema.name == "Item"))
+    keys = {a["key"]: a for a in item.attributes}
+    assert "glpi_url" not in keys and "glpi_unmapped" not in keys
+    assert "glpi" not in {o["id"] for o in keys["argus_source"]["options"]}
+    s = unique_instance(snap("glpi10"))
+    assert importer.plan(db, settings(ws, s), s)["workspaces"][ws]["missing_packages"] == ["glpi-provenance"]
+    assert providers("glpi-provenance") == ["glpi"]
+    installer.install(db, ws, ["glpi"])
+    db.flush()
+    item = db.scalar(select(Schema).where(Schema.workspace_id == ws, Schema.name == "Item"))
+    keys = {a["key"]: a for a in item.attributes}
+    assert {"glpi_url", "glpi_unmapped"} <= set(keys)
+    assert "glpi" in {o["id"] for o in keys["argus_source"]["options"]}
+    db.rollback()
+    db.close()
