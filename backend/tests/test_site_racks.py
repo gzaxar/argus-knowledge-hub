@@ -93,3 +93,38 @@ def test_a_map_with_nothing_of_its_own_opens_on_the_workspaces_site(world):
     assert got.status_code == 200, got.text
     box = got.json()["bbox"]
     assert box is not None and abs(box[0] - 26.050534) < 0.01 and abs(box[1] - 44.349731) < 0.01
+
+
+def test_choosing_where_something_is_offers_places_only(world):
+    """Looking for the place a record is in (Place it inside) finds rooms, areas, buildings and racks — not a chiller
+    or an IOC whose name holds the same word (ROOF found the modulators' chiller and its IOC too)."""
+    w, h = world, world["headers"]
+    roof, rack, chiller = _unit(w, "ROOF", "Area"), _unit(w, "R_ROOF_1", "Rack"), _unit(w, "Chiller ROOF", "Chiller")
+    found = {a["uid"] for a in client.get("/v1/assets", headers=h, params={"q": "ROOF", "places": True}).json()}
+    assert {roof, rack} <= found and chiller not in found
+    every = {a["uid"] for a in client.get("/v1/assets", headers=h, params={"q": "ROOF"}).json()}
+    assert chiller in every
+
+
+def test_a_shelf_moved_and_renamed_keeps_its_units_left_to_right(world):
+    """R_COR_08: moving a shelf of two pump controllers listed them the other way round, and its label (VPCON03 /
+    VPCON10) could not be changed when one of them was renamed."""
+    w = world
+    rack, left, right = _unit(w, "R_COR_08", "Rack"), _unit(w, "VPCON03", "Vacuum Controller"), _unit(w, "VPCON04", "Vacuum Controller")
+    db = SessionLocal()
+    out = racks.apply(db, db.get(Asset, rack), [{"op": "shelf", "ref": "s", "start_u": 11, "height_u": 4, "label": "VPCON03 / VPCON10"},
+                                                {"op": "place", "asset_uid": left, "shelf_uid": "s"},
+                                                {"op": "place", "asset_uid": right, "shelf_uid": "s"}], "t")
+    assert out["ok"], out
+    db.commit()
+    for start in (15, 11, 15):
+        shelf = next(s for s in racks.current(db, rack) if s.kind == "shelf")
+        out = racks.apply(db, db.get(Asset, rack), [{"op": "update", "mounting_uid": shelf.uid, "start_u": start,
+                                                     "label": "VPCON03 / VPCON04"}], "t")
+        assert out["ok"], out
+        db.commit()
+        now = racks.current(db, rack)
+        shelf = next(s for s in now if s.kind == "shelf")
+        assert (shelf.start_u, shelf.label) == (start, "VPCON03 / VPCON04")
+        assert [s.asset_uid for s in now if s.shelf_uid == shelf.uid] == [left, right]
+    db.close()

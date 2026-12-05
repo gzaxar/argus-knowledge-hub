@@ -6,6 +6,7 @@ unit's moves stay readable. A photograph read on the phone ends here too, as the
 evidence.
 """
 import uuid
+from datetime import timedelta
 from dataclasses import dataclass, field, replace
 from typing import Optional
 
@@ -84,8 +85,19 @@ def _slot(row: RackMounting) -> Slot:
 
 
 def current(db: Session, rack_uid: str) -> list[Slot]:
-    rows = db.scalars(select(RackMounting).where(RackMounting.rack_uid == rack_uid, RackMounting.state == "confirmed")
-                      .order_by(RackMounting.start_u.desc().nullslast(), RackMounting.uid))
+    rows = list(db.scalars(select(RackMounting).where(RackMounting.rack_uid == rack_uid, RackMounting.state == "confirmed")
+                           .order_by(RackMounting.start_u.desc().nullslast(), RackMounting.uid)))
+    # What stands on a shelf has no unit of its own: it keeps the order it was put there in (left to right, as the
+    # person placed it), not the order of its rows — moving the shelf writes them again and shuffled them.
+    on_shelf = [r for r in rows if r.shelf_uid and r.asset_uid]
+    if len(on_shelf) > 1:
+        from sqlalchemy import func
+        first = dict(db.execute(select(RackMounting.asset_uid, func.min(RackMounting.valid_from))
+                                .where(RackMounting.rack_uid == rack_uid,
+                                       RackMounting.asset_uid.in_([r.asset_uid for r in on_shelf]))
+                                .group_by(RackMounting.asset_uid)).all())
+        ordered = iter(sorted(on_shelf, key=lambda r: (first.get(r.asset_uid) or r.valid_from, r.uid)))
+        rows = [next(ordered) if (r.shelf_uid and r.asset_uid) else r for r in rows]
     return [_slot(r) for r in rows]
 
 
@@ -350,7 +362,7 @@ def _work_out(db: Session, rack: Asset, ops: list[dict]) -> tuple[list[Slot], li
                           start_u=_int(op["start_u"], "the first unit") if "start_u" in op and op["start_u"] is not None else s.start_u,
                           height_u=_int(op["height_u"], "the height in units") if op.get("height_u") is not None else s.height_u,
                           face=str(op.get("face") or s.face),
-                          label=op["label"] if "label" in op else s.label,
+                          label=((str(op["label"]).strip() or None) if op["label"] is not None else None) if "label" in op else s.label,
                           note=op["note"] if "note" in op else s.note)
             before = where(s)
             drop(s)
@@ -405,12 +417,13 @@ def apply(db: Session, rack: Asset, ops: list[dict], actor: str) -> dict:
             or any(x.kind == s.kind and x.label == s.label and not x.asset_uid and not s.asset_uid for x in slots) \
             else "removed"
         s.row.valid_until = now
-    for s in slots:
-        if s.row is None:
-            db.add(RackMounting(uid=s.uid, workspace_id=rack.workspace_id, rack_uid=rack.uid, asset_uid=s.asset_uid,
-                                kind=s.kind, start_u=s.start_u, height_u=s.height_u, face=s.face,
-                                shelf_uid=s.shelf_uid, label=s.label, note=s.note, source=s.source,
-                                evidence=s.evidence, state="confirmed", valid_from=now, confirmed_by=actor))
+    for i, s in enumerate(x for x in slots if x.row is None):
+        # A microsecond apart, in the order they were given: two units put on one shelf keep their left and right.
+        db.add(RackMounting(uid=s.uid, workspace_id=rack.workspace_id, rack_uid=rack.uid, asset_uid=s.asset_uid,
+                            kind=s.kind, start_u=s.start_u, height_u=s.height_u, face=s.face,
+                            shelf_uid=s.shelf_uid, label=s.label, note=s.note, source=s.source,
+                            evidence=s.evidence, state="confirmed", valid_from=now + timedelta(microseconds=i),
+                            confirmed_by=actor))
     db.flush()
     return {"ok": True, "changes": changes, "problems": [], "elevation": elevation(db, rack)}
 

@@ -27479,6 +27479,18 @@
             }
           },
           {
+            "description": "Only places: Location and every type below it (a building, a room, an area, a rack) — to choose where something is.",
+            "in": "query",
+            "name": "places",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only places: Location and every type below it (a building, a room, an area, a rack) — to choose where something is.",
+              "title": "Places",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "header",
             "name": "authorization",
             "required": false,

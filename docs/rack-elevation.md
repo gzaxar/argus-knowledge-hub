@@ -59,6 +59,12 @@ numbered from the bottom, blocks dragged with the mouse or a finger or placed by
 and the history. Every change is staged and shown as a preview; nothing is saved until it is
 confirmed. A mounted unit's page says which rack and units it is in.
 
+A block lands as it was held: taken by its middle, its middle goes where it is dropped, so a move of one unit moves it
+one unit, and a drop where it already was changes nothing. The first unit and the height of a selected block are taken
+when typed (Enter or leaving the field), not at each key. A shelf or a reserved space has a label that can be changed
+there; what stands on a shelf is listed left to right in the order it was put there, and keeps that order when the
+shelf is moved.
+
 ## Bundles
 
 `rack_mountings` is a family of the workspace bundle, so an export and import reproduces the racks with their
