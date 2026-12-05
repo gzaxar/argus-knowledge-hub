@@ -491,6 +491,15 @@ function WorldClicks({ onPick }: { onPick: (lat: number, lon: number) => void })
   return null;
 }
 
+/** Where a place is on the map, to start a map from: its outline, else its position, else where what it is in is. */
+export function placeStart(l: import("../api/client").AssetLocationView | undefined): LatLng[] {
+  if (!l) return [];
+  if (l.outline) return pointsOf(l.outline.geometry);
+  if (l.location) return pointsOf(l.location.geometry);
+  if (l.derived) return l.derived.outline ? pointsOf(l.derived.outline) : [[l.derived.latitude, l.derived.longitude]];
+  return [];
+}
+
 /** Placing a plan on the map: click a point of the plan, then where it is on the map — two pairs at least,
  *  three or more to see each one's residual (a large one is a point clicked in the wrong place). */
 function PlanPlacer({ plan, onDone }: { plan: FloorPlanView; onDone: () => void }) {
@@ -504,8 +513,13 @@ function PlanPlacer({ plan, onDone }: { plan: FloorPlanView; onDone: () => void 
   const shown = result ?? plan;
   // The map goes to the plan once placed, or to the points it was placed by — never to a point just clicked, which
   // would move the map under the pointer while the next one is being chosen.
+  // Not placed yet: the map starts where the plan's place is (its position or outline, or the place it is in), not
+  // at a fixed spot — a plan of a building in Măgurele is placed on Măgurele.
+  const place = useQuery({ queryKey: ["asset-location", plan.place.uid], queryFn: () => placesApi.location(plan.place.uid),
+                           enabled: !plan.corners && !(plan.control_points ?? []).length });
   const fit: LatLng[] = shown.corners ? pointsOf({ type: "Polygon", coordinates: [[...shown.corners, shown.corners[0]]] })
-    : (plan.control_points ?? []).map((p) => [p.latitude, p.longitude] as LatLng);
+    : (plan.control_points ?? []).length ? (plan.control_points ?? []).map((p) => [p.latitude, p.longitude] as LatLng)
+    : placeStart(place.data);
   return (
     <div className="mt-2 space-y-2 rounded border border-indigo-100 bg-indigo-50/40 p-2">
       <p className="text-slate-600">
