@@ -252,6 +252,15 @@ source-revision contents, attachments, document files and icons.
   text) and classification markers (confidential, personal data, export control, macros).
 * **Outcomes.**
   * *Secret:* always refused. There is no override; correct the content at the source (R1, R2).
+
+**Secrets in records' text.** The analysis scans every exported row as generating does, so a credential
+in a document's body or a record's field is found before approval, not when the archive is written. Each
+finding names the record it is in, with a link to open it (`record`: label and page). It is corrected at
+the source and analysed again, or decided per finding (`secret:<where>`) or for all of them
+(`found_secrets`): `redact` writes the matched credential as `[redacted]` in the archive (the record in
+ARGUS is untouched), `keep` lets it travel as it is. Until each is decided the export is not ready, and
+generating past the analysis still stops with `secret_found`, naming each record. The manifest's
+`secrets` lists what was redacted and what was kept; the decisions are audited.
   * *Classification marker:* the content is treated as restricted and needs a decision:
     `accept_classified`, `exclude`, `classify_encrypt` (encrypted exports only) or `block`.
   * *Opaque* (images, unsupported binaries) or *uninspectable*: fails closed. It needs
@@ -710,7 +719,8 @@ stricter rules can be introduced **without changing the archive format or the im
 policy decides gates, warnings and labels, never what an archive contains or how it is read. An
 archive made under one policy verifies and imports under any other.
 
-Rules that do not depend on policy: secrets are never exported; restricted classes leave only
+Rules that do not depend on policy: secrets in files are never exported, and a secret in a record's text
+leaves only by an approver's decision recorded in the manifest (see *Secrets in records' text*); restricted classes leave only
 encrypted, for approved recipients at an approved destination; nothing that did not reconcile is
 promoted; every step is audited.
 

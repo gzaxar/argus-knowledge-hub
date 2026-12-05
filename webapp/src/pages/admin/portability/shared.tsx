@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { portabilityApi, problemText } from "../../../api/client";
 import type { ArchiveLabels, PortabilityError, PortabilityJob, PortabilityPolicy, UninspectedBlob }
   from "../../../api/portabilityTypes";
@@ -85,10 +86,25 @@ export function Steps({ steps, state }: { steps: string[]; state: string }) {
 export function ErrorBox({ error }: { error: PortabilityError | string | null | undefined }) {
   if (!error) return null;
   const e = typeof error === "string" ? { error, code: "" } : error;
-  const extra = typeof e === "object" ? Object.entries(e).filter(([k]) => !["error", "code"].includes(k)) : [];
+  const extra = typeof e === "object" ? Object.entries(e).filter(([k]) => !["error", "code", "findings"].includes(k)) : [];
+  // Findings name the record each is in: a link to open it and correct it.
+  const raw = (e as Record<string, unknown>).findings;
+  const findings = (Array.isArray(raw) ? raw : []) as
+    { where: string; kind: string; record?: { label: string; path: string } | null }[];
   return (
     <div className="rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
       <div className="font-medium">{e.error}{e.code ? <span className="ml-2 font-mono text-xs">{e.code}</span> : null}</div>
+      {findings.length > 0 && (
+        <ul className="mt-2 list-disc space-y-0.5 pl-5 text-xs">
+          {findings.map((f, i) => (
+            <li key={i}>
+              {f.record ? <Link to={f.record.path} target="_blank" className="font-medium text-indigo-700 hover:underline">{f.record.label}</Link>
+                : <span className="font-mono">{f.where}</span>}: {f.kind}
+              {f.record && <span className="ml-1 font-mono text-rose-600">{f.where}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
       {extra.length > 0 && (
         <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(Object.fromEntries(extra), null, 1)}</pre>
       )}

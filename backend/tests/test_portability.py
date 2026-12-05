@@ -857,18 +857,44 @@ def test_A18_A19_A20_restricted_records_and_secrets_never_reach_git_or_the_archi
                                     decisions={"restricted_reference": "exclude_referrers",
                                                "opaque_blobs": "approve_opaque"}, cfg=cfg)
         service.analyse_export(db, exp, "alice", cfg)
-        service.approve_export(db, exp, "bob", admin=True, cfg=cfg)
         db.commit()
+        # Found by the analysis already, with the record it is in, and a decision to take before approving.
+        b = exp.analysis["blobs"]
+        assert not exp.analysis["ready"] and b["row_secrets_pending"] == 1
+        found = b["row_secrets"][0]
+        assert found["where"].startswith(f"assets[{s.spare}]") and found["outcome"] is None
+        assert found["record"]["path"] == f"/assets/{s.spare}" and found["options"] == ["redact", "keep"]
+        assert "ghp_" not in json.dumps(exp.analysis)
+        with pytest.raises(service.ServiceError):
+            service.approve_export(db, exp, "bob", admin=True, cfg=cfg)
         stored = sorted(p.name for p in env.store.root.rglob("*") if p.is_file())
-        with pytest.raises(service.ServiceError) as e:
-            service.generate_export(src, db, exp, "bob", cfg)
-        assert e.value.code == "secret_found"
+    # Generated past the analysis, it stops before storing anything, and says which record holds it.
+    with Session(src) as db:
+        out = env.tmp / "direct20"
+        with pytest.raises(exporter.ExportError) as e:
+            exporter.generate(src, export_id="exp-direct20", mode="workspace", workspaces=[s.ws, s.inv], out_dir=out,
+                              store=env.store, signer=env.signer, requested_by="alice",
+                              decisions={"restricted_reference": "exclude_referrers", "opaque_blobs": "approve_opaque"})
+        assert e.value.code == "secret_found" and not out.exists()
         assert sorted(p.name for p in env.store.root.rglob("*") if p.is_file()) == stored   # R4: no artifact
-        assert e.value.detail["findings"][0]["where"].startswith("assets[")
+        assert e.value.detail["findings"][0]["record"]["path"] == f"/assets/{s.spare}"
         assert "ghp_" not in json.dumps(e.value.detail)
-        assert db.get(PortabilityExport, exp.id).state == "failed"
         assert gitrepo.git(["tag", "-l"], cwd=Path(env.repo)).stdout == tags_before
-        assert not env.cfg("src").export_dir(exp.id).exists()
+
+    # Decided "redact": it is approved, and the value leaves as "[redacted]", recorded in the manifest.
+    with Session(src) as db:
+        exp = db.get(PortabilityExport, exp.id)
+        service.set_export_decisions(db, exp, {found["id"]: "redact"}, "alice", cfg)
+        assert exp.analysis["ready"] and exp.analysis["blobs"]["row_secrets"][0]["outcome"] == "redact"
+        service.approve_export(db, exp, "bob", admin=True, cfg=cfg)
+        service.generate_export(src, db, exp, "bob", cfg)
+        db.commit()
+        out_dir = env.cfg("src").export_dir(exp.id)
+        manifest = json.loads((out_dir / "manifest.json").read_text())
+        assert manifest["secrets"] == {"redacted": [found["where"]], "kept": []}
+        rows = b"".join(__import__("zstandard").ZstdDecompressor().decompressobj().decompress(p.read_bytes())
+                        if p.name.endswith(".zst") else p.read_bytes() for p in out_dir.rglob("*.ndjson*"))
+        assert b"ghp_" not in rows and b"[redacted]" in rows
 
 
 # =========================================================================== modes and closure

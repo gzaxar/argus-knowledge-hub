@@ -76,3 +76,63 @@ class SecretFound(ValueError):
         super().__init__(f"{len(findings)} possible secret(s): " +
                          "; ".join(f"{f['kind']} at {f['where']}" for f in findings[:5]))
         self.findings = findings
+
+
+# What an approver may decide about a secret found in a record's text (not in a file): replace it with
+# REDACTED in the archive, or let it travel as it is — a decision recorded in the manifest and the audit.
+ROW_OUTCOMES = ("redact", "keep")
+REDACTED = "[redacted]"
+
+
+def outcome_of(decisions: dict, where: str):
+    """The decision for one finding: its own, else the one for every secret found in records."""
+    v = decisions.get(f"secret:{where}") or decisions.get("found_secrets")
+    return v if v in ROW_OUTCOMES else None
+
+
+def redact(value, where: str, targets: set[str]):
+    """`value` with the findings at `targets` (paths as scan_value names them) replaced by REDACTED: the
+    credential pattern inside a text, or the whole value of a credential-named field."""
+    if isinstance(value, dict):
+        out = {}
+        for k, v in value.items():
+            path = f"{where}.{k}"
+            if isinstance(v, str) and path in targets and SECRET_NAMES.search(str(k)) and credential_like(v):
+                out[k] = REDACTED
+            else:
+                out[k] = redact(v, path, targets)
+        return out
+    if isinstance(value, list):
+        return [redact(v, f"{where}[{i}]", targets) if i < 10_000 else v for i, v in enumerate(value)]
+    if isinstance(value, str) and where in targets:
+        for _, rx in PATTERNS:
+            value = rx.sub(REDACTED, value)
+    return value
+
+
+def screen_rows(family: str, rows: Iterable[tuple[str, dict]], decisions: dict):
+    """Each row as it may leave: redacted where decided, and what is still undecided, redacted or kept.
+    Yields (key, row); the lists fill as the rows go by."""
+    undecided: list[dict] = []
+    redacted: list[dict] = []
+    kept: list[dict] = []
+
+    def gen():
+        for key, row in rows:
+            base = f"{family}[{key}]"
+            found = list(scan_value(row, base))
+            if found:
+                targets = set()
+                for f in found:
+                    o = outcome_of(decisions, f["where"])
+                    if o is None:
+                        undecided.append(f)
+                    elif o == "redact":
+                        targets.add(f["where"])
+                        redacted.append(f)
+                    else:
+                        kept.append(f)
+                if targets:
+                    row = redact(row, base, targets)
+            yield key, row
+    return gen(), undecided, redacted, kept

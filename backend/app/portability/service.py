@@ -40,7 +40,7 @@ from sqlalchemy.orm import Session
 from app.models.portability import (PortabilityDownloadToken, PortabilityEvent, PortabilityExport, PortabilityImport,
                                     PortabilityTagSeen)
 from app.portability import (artifacts, chunks, closure, envelope, exporter, gitrepo, identity_policy, importer,
-                             signing, staging)
+                             secret_scan, signing, staging)
 from app.portability import policy as policy_mod
 from app.portability.policy import Policy
 from app.portability import verify as verifier
@@ -335,6 +335,12 @@ def _warnings(exp: PortabilityExport, restriction: dict, analysis: dict, blobs: 
         out.append("full identity: e-mail addresses, names and directory DNs leave ARGUS")
     if analysis["unresolved"]:
         out.append(f"{len(analysis['unresolved'])} dependencies need an outcome")
+    if blobs.get("row_secrets_pending"):
+        out.append(f"{blobs['row_secrets_pending']} secret(s) found in records' text: decide for each whether it is "
+                   "redacted or exported as it is (under Content inspection)")
+    kept = [f for f in blobs.get("row_secrets", []) if f.get("outcome") == "keep"]
+    if kept:
+        out.append(f"{len(kept)} secret(s) found in records' text will leave ARGUS as they are, by decision")
     if blobs["secrets"]:
         out.append(f"{len(blobs['secrets'])} secret(s) found inside attachments or source contents: the export is "
                    "refused until the content is corrected")
@@ -361,6 +367,9 @@ def set_export_decisions(db: Session, exp: PortabilityExport, decisions: dict, a
     for k, v in decisions.items():
         if k == "identity_profile":
             if v not in identity_policy.PROFILES:
+                bad[k] = v
+        elif k.startswith("secret:") or k == "found_secrets":
+            if v not in secret_scan.ROW_OUTCOMES:
                 bad[k] = v
         elif k.startswith("blob:") or k in ("opaque_blobs", "classified_blobs"):
             if v not in BLOB_OUTCOMES or (v == "classify_encrypt" and not exp.classifications):
