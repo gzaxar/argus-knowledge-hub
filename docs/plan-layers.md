@@ -57,7 +57,10 @@ A simplified 3D view of a floor plan (three.js, loaded only when the page is ope
 rooms as glass walls 2.8 m high, zones tinted on the floor, cables and pipes as lines, racks as 2 m cabinets with
 their units at their units (U1 at 0.1 m, 44.45 mm a unit; front units towards the front, 0U strips at the rear),
 beamline components at 1.2 m, fixed plant as 1.6 m blocks, other devices as small cubes. It opens, and **Reset
-view** returns, with the whole floor in view from the south, about 55° above it, whatever the shape of the window. A scroll zooms
+view** returns, with the whole floor in view from the south, about 55° above it, whatever the shape of the window. A record placed on an upper floor stands that high above the plan's ground (`floor_m`: the floor's
+elevation, else its order × 4 m): a plan of the whole building shows the first floor's racks above the ground
+floor's. A room or an area placed by a point is on the *places* layer, with the accesses, and has no body in 3D
+(its walls come from an outline or a drawn plan). A scroll zooms
 towards what the pointer is on; a double click goes to it (a rack, a unit, a room): the view then turns around it,
 close enough for it to fill the view.
 

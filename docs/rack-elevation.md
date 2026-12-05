@@ -118,3 +118,12 @@ new rack positions **without losing anything**:
 - What the layout names but the workspace lacks is listed as *not found*: records the new bundle adds (the PDUs)
   and the cleaned drawings come only with the new bundle. To have them, import the new bundle into a new workspace
   and move people to it; positions set by hand in the old one can be read from its racks' history.
+
+## Units mounted without their Located in
+
+Mounting a unit through the editor sets its *Located in* to the rack. A unit mounted another way (an import, a
+script) may not have it: the elevation lists them (`not_located`) and the editor offers **Locate them in this
+rack** (`POST /v1/racks/{uid}/locate`), which does what mounting it would have. Until then the unit is still
+shown where its rack is: the place a record is in follows, after its placement, location and `located in`, the
+rack it is mounted in and, for a module or a channel, what it is `part of` (indoor `_container_of`).
+

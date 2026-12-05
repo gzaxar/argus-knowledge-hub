@@ -377,6 +377,14 @@ def map_extent(workspaces: Optional[str] = Query(None, description="comma-separa
     cache: dict = {}
     boxes = [(w, s, e, n) for asset, w, s, e, n in spatial.extents(db, cond)
              if _permitted(db, identity, asset, spaces, cache)]
+    if not boxes and set(spaces) <= {workspace_id}:
+        # Nothing located here yet: the map opens on the site the workspace is at (its buildings), not at a fixed spot.
+        from app.models.workspace import Workspace
+        here = db.get(Workspace, workspace_id)
+        site = here.site_id if here is not None else None
+        if site:
+            cond = _scope(db, identity, [site], None, None)
+            boxes = [(w, s, e, n) for asset, w, s, e, n in spatial.extents(db, cond)]
     if not boxes:
         return {"bbox": None}
     return {"bbox": [min(b[0] for b in boxes), min(b[1] for b in boxes),

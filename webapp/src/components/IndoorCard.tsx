@@ -13,6 +13,7 @@ import { GroupedRecords } from "./GroupedRecords";
 import { LAYER_COLOUR, drawn, initialLayers } from "../pages/map/PlanLayersPage";
 import { FullPage, FullPageActions, useFullPage } from "./FullPage";
 import { PlanDrawer } from "./PlanDrawer";
+import { useMapHome } from "../lib/mapHome";
 
 /** A plan or map's height: modest on the page, the screen's in a full-page window. */
 function useTall(inline: string): string {
@@ -517,9 +518,10 @@ function PlanPlacer({ plan, onDone }: { plan: FloorPlanView; onDone: () => void 
   // at a fixed spot — a plan of a building in Măgurele is placed on Măgurele.
   const place = useQuery({ queryKey: ["asset-location", plan.place.uid], queryFn: () => placesApi.location(plan.place.uid),
                            enabled: !plan.corners && !(plan.control_points ?? []).length });
+  const home = useMapHome(!plan.corners && !(plan.control_points ?? []).length);
   const fit: LatLng[] = shown.corners ? pointsOf({ type: "Polygon", coordinates: [[...shown.corners, shown.corners[0]]] })
     : (plan.control_points ?? []).length ? (plan.control_points ?? []).map((p) => [p.latitude, p.longitude] as LatLng)
-    : placeStart(place.data);
+    : placeStart(place.data).length ? placeStart(place.data) : home;
   return (
     <div className="mt-2 space-y-2 rounded border border-indigo-100 bg-indigo-50/40 p-2">
       <p className="text-slate-600">

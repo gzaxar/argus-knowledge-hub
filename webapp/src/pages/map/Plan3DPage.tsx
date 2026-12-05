@@ -168,6 +168,7 @@ export default function Plan3DPage() {
           g.add(box);
         }
       }
+      g.position.y = i.floor_m ?? 0;            // on its floor: the first floor's racks above the ground floor's
       groups[i.layer === "racks" ? "racks" : i.layer in groups ? i.layer : "devices"].add(g);
     }
 

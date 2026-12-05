@@ -1,0 +1,95 @@
+"""What setting up ELI-NP's racks showed (a building, its areas on an uploaded plan, racks with their units):
+an area on the plan is a place, not a device; a first-floor rack stands above the ground floor in 3D; a unit
+mounted in a rack, or part of a crate in one, is shown where its rack is; units mounted without their Located in
+are located in their rack on request; and a map with nothing of its own opens on the workspace's site."""
+from fastapi.testclient import TestClient
+
+from app.db import SessionLocal
+from app.models.asset import Asset, Relation
+from app.models.workspace import Workspace
+from app.services import indoor, racks
+from tests.test_indoor import png
+from tests.test_plan_layers import _unit
+from tests.test_spatial import world  # noqa: F401 — the same workspaces, records and token
+
+client = TestClient(app := __import__("app.main", fromlist=["app"]).app)
+
+
+def _site(w):
+    h = w["headers"]
+    building = _unit(w, "Building N", "Building")
+    plan = client.post(f"/v1/assets/{building}/plans", headers=h, data={"name": "Areas"},
+                       files={"file": ("areas.png", png(), "image/png")}).json()
+    first = client.post(f"/v1/assets/{building}/levels", headers=h, json={"name": "First floor", "ordinal": 1}).json()
+    return building, plan, first
+
+
+def test_an_area_is_a_place_and_a_first_floor_rack_stands_above_the_ground(world):
+    w, h = world, world["headers"]
+    building, plan, first = _site(w)
+    area, rack = _unit(w, "ROOF", "Area"), _unit(w, "R_RUF_01", "Rack")
+    for uid, level, x in ((area, None, 200), (rack, first["uid"], 220)):
+        r = client.put(f"/v1/assets/{uid}/indoors", headers=h,
+                       json={"place_uid": building, "plan_uid": plan["uid"], "level_uid": level, "x": x, "y": 100})
+        assert r.status_code == 200, r.text
+    v = client.get(f"/v1/plans/{plan['uid']}/layers", headers=h).json()
+    items = {i["name"]: i for i in v["items"]}
+    assert items["ROOF"]["layer"] == "places"                          # not among the other devices
+    assert items["R_RUF_01"]["floor_m"] == 4.0 and items["ROOF"]["floor_m"] == 0.0
+    scene = client.get(f"/v1/plans/{plan['uid']}/scene", headers=h).json()
+    assert "ROOF" not in {i["name"] for i in scene["items"]}            # a room point has no body in 3D
+    assert {i["name"]: i["floor_m"] for i in scene["items"]}["R_RUF_01"] == 4.0
+
+
+def test_a_unit_in_a_rack_and_a_channel_of_a_crate_in_it_are_shown_where_the_rack_is(world):
+    w, h = world, world["headers"]
+    building, plan, _ = _site(w)
+    rack, crate, channel, supply = (_unit(w, "R_COR_10", "Rack"), _unit(w, "CPSU01 crate", "Electronics Crate"),
+                                    _unit(w, "HCOR01", "Power Supply"), _unit(w, "SPSU01", "Power Supply"))
+    client.put(f"/v1/assets/{rack}/indoors", headers=h, json={"place_uid": building, "plan_uid": plan["uid"],
+                                                               "x": 300, "y": 120})
+    db = SessionLocal()
+    out = racks.apply(db, db.get(Asset, rack), [{"op": "place", "asset_uid": crate, "start_u": 39, "height_u": 4},
+                                                {"op": "place", "asset_uid": supply, "start_u": 34, "height_u": 4}], "t")
+    assert out["ok"]
+    db.add(Relation(workspace_id=w["ws"], from_asset_uid=channel, to_asset_uid=crate, relation_type="part of"))
+    db.commit()
+    # Mounted without its Located in (an import, a script): still shown where its rack is.
+    assert indoor.spot(db, supply)["via"]["uid"] == rack
+    # A channel part of a crate in the rack: through the crate.
+    spot = indoor.spot(db, channel)
+    assert spot["via"]["uid"] == rack and [p["uid"] for p in spot["path"]] == [crate, rack]
+    db.close()
+
+    # The rack says which units do not have it as their Located in, and locates them on request.
+    view = client.get(f"/v1/racks/{rack}", headers=h).json()
+    assert set(view["not_located"]) == {crate, supply}
+    r = client.post(f"/v1/racks/{rack}/locate", headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["located"] == 2 and r.json()["elevation"]["not_located"] == []
+    db = SessionLocal()
+    assert db.get(Asset, supply).attributes["argus_location"] == rack
+    db.close()
+
+
+def test_a_map_with_nothing_of_its_own_opens_on_the_workspaces_site(world):
+    """A facility with nothing located yet: the map opens where its site's buildings are, not at a fixed spot."""
+    w = world
+    db = SessionLocal()
+    site = db.get(Workspace, w["ws"])
+    facility = Workspace(id=f"fac-{w['ws']}", name="Facility", site_id=site.id)
+    site.role = "site"
+    db.add(facility)
+    db.commit()
+    from tests.test_ledger_transition import token
+    fh = token(db, facility.id)
+    db.commit()
+    db.close()
+    building = _unit(w, "Building M", "Building")
+    r = client.put(f"/v1/assets/{building}/location", headers=w["headers"],
+                   json={"latitude": 44.349731, "longitude": 26.050534})
+    assert r.status_code in (200, 201), r.text
+    got = client.get("/v1/map/extent", headers=fh)
+    assert got.status_code == 200, got.text
+    box = got.json()["bbox"]
+    assert box is not None and abs(box[0] - 26.050534) < 0.01 and abs(box[1] - 44.349731) < 0.01

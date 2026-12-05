@@ -210,7 +210,16 @@ def elevation(db: Session, rack: Asset, slots: Optional[list[Slot]] = None) -> d
             "used_units": used,
             "problems": problems(slots, units, names),
             "plan": _plan_of(db, rack),
-            "unplaced": unplaced(db, rack, slots)}
+            "unplaced": unplaced(db, rack, slots),
+            "not_located": not_located(rack, slots, assets)}
+
+
+def not_located(rack: Asset, slots: list, assets: dict) -> list[str]:
+    """Units mounted here whose `Located in` does not say this rack: mounted by an import or a script that did not
+    write it, or moved since by hand. The rack's page offers to locate them here (POST …/locate)."""
+    here = {rack.uid, rack.key, rack.name}
+    return sorted(s.asset_uid for s in slots if s.asset_uid and s.asset_uid in assets
+                  and (assets[s.asset_uid].attributes or {}).get("argus_location") not in here)
 
 
 def unplaced(db: Session, rack: Asset, slots: list[Slot]) -> list[dict]:
