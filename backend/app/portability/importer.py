@@ -63,9 +63,10 @@ REFERENCE_ONLY = ("identities",)              # never updated, never compared as
 # A divergent row here may be resolved as part of the import instead of only ever blocking it: pure
 # vocabulary, no access control or ledger history riding on it (unlike, say, roles or group members,
 # where letting an archive silently overwrite a local decision would be a real privilege question, or
-# assets/tickets/documents, which go through the fact ledger, not a plain column overwrite). "types"
-# is catalogue too but already has its own admission flow (catalogue_conflicts), not this one.
-CATALOGUE_RESOLVABLE = ("icons", "equipment_classes", "equipment_class_reviews", "workspace_packages")
+# assets/tickets/documents, which go through the fact ledger, not a plain column overwrite). A type is
+# decided the same way — keep the definition here, or take the archive's — with what differs shown attribute
+# by attribute: there is nowhere else to make that call before the import runs again.
+CATALOGUE_RESOLVABLE = ("icons", "equipment_classes", "equipment_class_reviews", "workspace_packages", "types")
 EVENT_TABLES = (ClaimEvent, RevisionEvent, Decision, StatusEvent, IdentityEvent, RecordEvent, ConflictEvent)
 
 
@@ -332,7 +333,9 @@ PROJECTIONS_ACCEPT = "accept_rebuilt"
 
 RECONCILE_IGNORES = {"relations": {"created_at"}, "policies": {"activated_at"},
                      # the same package at the same version, recorded here at another moment or by another person
-                     "workspace_packages": {"installed_at", "installed_by"}}
+                     "workspace_packages": {"installed_at", "installed_by"},
+                     # a type saved again here with the same definition (a package re-applied, a migration)
+                     "types": {"updated_at"}}
 
 
 def _normalize_legacy_multi(attrs: object) -> object:
@@ -462,13 +465,21 @@ def dry_run(db: Session, plan: Plan) -> dict:
                 if resolution in ("keep_local", "use_archive"):
                     counts[fam.name][f"resolved_{resolution}"] += 1
                     continue
-                fields = _differs(row, form)[:20]
-                item = {"family": fam.name, "key": key, "reason": "same key, different content, not from this chain",
-                        "resolvable": True, "fields": fields,
-                        "local": {f: form.get(f) for f in fields}, "archive": {f: row.get(f) for f in fields}}
+                if fam.name == "types":
+                    here_v, there_v = _type_differences(form, row)
+                    fields = list(here_v)[:20]
+                    item = {"family": fam.name, "key": key, "name": row.get("name"),
+                            "reason": "same key, different definition, not from this chain", "resolvable": True,
+                            "fields": fields, "local": {f: here_v[f] for f in fields},
+                            "archive": {f: there_v[f] for f in fields}}
+                else:
+                    fields = _differs(row, form)[:20]
+                    item = {"family": fam.name, "key": key, "reason": "same key, different content, not from this chain",
+                            "resolvable": True, "fields": fields,
+                            "local": {f: form.get(f) for f in fields}, "archive": {f: row.get(f) for f in fields}}
             else:
                 item = {"family": fam.name, "key": key, "reason": "same key, different content, not from this chain"}
-            (catalogue if fam.name == "types" else blocking).append(item)
+            (catalogue if fam.name == "types" and not item.get("resolvable") else blocking).append(item)
     unresolved = refs if (plan.decisions.get("unresolved_references") or "block") == "block" else []
     governance = [f for f in GOVERNANCE if f in plan.manifest["families"] and f not in [x.name for x in plan.families()]]
     workspaces = []
@@ -1052,6 +1063,49 @@ def _normal(row: dict) -> dict:
     if isinstance(row.get("attributes"), dict):
         return {**row, "attributes": _normalize_legacy_multi(row["attributes"])}
     return row
+
+
+def _type_differences(here: dict, archive: dict) -> tuple[dict, dict]:
+    """What differs between two definitions of a type, as a person reads it: each attribute by its key (only
+    here, only in the archive, or which of its properties differ), then the type's own fields."""
+    def text(v) -> str:
+        return v if isinstance(v, str) else json.dumps(v, sort_keys=True, default=str)[:160]
+    h_out, a_out = {}, {}
+    ha = {a.get("key") or a.get("name"): a for a in (here.get("attributes") or []) if isinstance(a, dict)}
+    aa = {a.get("key") or a.get("name"): a for a in (archive.get("attributes") or []) if isinstance(a, dict)}
+    for k in sorted(set(ha) | set(aa), key=str):
+        x, y = ha.get(k), aa.get(k)
+        if x == y:
+            continue
+        label = f"attribute {k}"
+        if x is None or y is None:
+            h_out[label], a_out[label] = ("—" if x is None else "present"), ("—" if y is None else "present")
+            continue
+        for prop in sorted(set(x) | set(y)):
+            if x.get(prop) == y.get(prop):
+                continue
+            xs, ys = x.get(prop), y.get(prop)
+            if prop == "options" and isinstance(xs, list) and isinstance(ys, list):
+                # A list of choices: only the ones each side has and the other has not.
+                def ids(opts):
+                    return {(o.get("id") if isinstance(o, dict) else o): (o.get("value") if isinstance(o, dict) else o)
+                            for o in opts}
+                xi, yi = ids(xs), ids(ys)
+                only_x = [str(v) for k, v in xi.items() if k not in yi]
+                only_y = [str(v) for k, v in yi.items() if k not in xi]
+                changed = [str(k) for k in xi if k in yi and xi[k] != yi[k]]
+                h_out[f"{label}: options"] = ("also " + ", ".join(only_x) if only_x else "—") + \
+                    (f"; worded differently: {', '.join(changed)}" if changed else "")
+                a_out[f"{label}: options"] = ("also " + ", ".join(only_y) if only_y else "—") + \
+                    (f"; worded differently: {', '.join(changed)}" if changed else "")
+                if not (only_x or only_y or changed):
+                    h_out[f"{label}: options"], a_out[f"{label}: options"] = "another order", "another order"
+                continue
+            h_out[f"{label}: {prop}"], a_out[f"{label}: {prop}"] = text(xs), text(ys)
+    for f in sorted((set(here) | set(archive)) - {"attributes", "updated_at", "created_at"}):
+        if here.get(f) != archive.get(f):
+            h_out[f], a_out[f] = text(here.get(f)), text(archive.get(f))
+    return h_out, a_out
 
 
 def _differs(expected: dict, got: dict) -> list[str]:

@@ -662,7 +662,10 @@ def test_A12_A13_A14_merge_blocks_divergent_uids_proposes_candidates_and_never_o
     _, report = run_import(dst, env, view["git"]["tag"], mode="merge", expect_ready=False)
     assert not report["ready"]
     assert any(b["family"] == "assets" and b["key"] == s.spare for b in report["blocking"])
-    assert any(c["family"] == "types" and c["key"] == schema.uid for c in report["catalogue_conflicts"])
+    # A14: never overwritten without a decision; the choice is offered, with what differs attribute by attribute.
+    typ = next(b for b in report["blocking"] if b["family"] == "types" and b["key"] == schema.uid)
+    assert typ["resolvable"] is True and "attribute something_else" in typ["fields"]
+    assert typ["local"]["attribute something_else"] == "present" and typ["archive"]["attribute something_else"] == "—"
     assert any(c["identifier"] == "serial" and c["value"] == "84321" for c in report["identity_candidates"])
     assert all_counts(dst) == before                       # a dry run writes nothing
     with Session(dst) as db:
@@ -726,6 +729,49 @@ def test_a_divergent_equipment_class_is_resolvable_keep_local_or_use_the_archive
     with Session(dst2) as db:
         assert db.get(EquipmentClass, name).status == "active"
         assert db.get(EquipmentClass, name).note == "from the archive"
+
+
+def test_a_type_saved_again_is_not_divergent_and_one_defined_otherwise_is_decided(dbs, env):
+    """A type here that differs from the archive's only by when it was saved (a package applied again) is the same
+    type. One with another definition is decided like the other catalogue rows: keep it, or take the archive's."""
+    from app.models.schema import Schema
+    src = dbs()
+    s = populate(src, env.tmp)
+    view, _ = run_export(src, env, s)
+    with Session(src) as sdb:
+        schema = sdb.get(Schema, sdb.get(Asset, s.unit).schema_uid)
+        row = {c.key: getattr(schema, c.key) for c in Schema.__mapper__.column_attrs}
+
+    def destination(attributes):
+        dst = dbs()
+        with Session(dst) as db:
+            db.add(Workspace(id=row["workspace_id"], name="theirs"))
+            db.add(Workspace(id="local", name="Local"))
+            db.flush()
+            db.add(Schema(**{**row, "attributes": attributes,
+                             "updated_at": datetime.now(timezone.utc) + timedelta(days=30)}))
+            db.commit()
+        return dst
+
+    # Saved again later, same definition: identical, nothing to decide.
+    _, report = run_import(destination(row["attributes"]), env, view["git"]["tag"], mode="merge", expect_ready=False)
+    assert not any(b["family"] == "types" for b in report["blocking"] + report["catalogue_conflicts"])
+
+    # Another definition: offered with what differs; once decided it no longer stops the import. (The workspace
+    # made here to hold the type blocks this merge on its own, as in A12; loading a decided row is the same code
+    # as for an equipment class, tested above.)
+    other = [*(row["attributes"] or []), {"key": "local_only", "name": "Local only", "type": "string"}]
+    dst = destination(other)
+    _, report = run_import(dst, env, view["git"]["tag"], mode="merge", expect_ready=False)
+    typ = next(b for b in report["blocking"] if b["family"] == "types" and b["key"] == schema.uid)
+    assert typ["resolvable"] is True and typ["fields"] == ["attribute local_only"]
+    for choice in ("use_archive", "keep_local"):
+        _, report = run_import(dst, env, view["git"]["tag"], mode="merge", expect_ready=False,
+                               decisions={"catalogue_conflicts": {f"types:{schema.uid}": choice}})
+        assert not any(b["family"] == "types" for b in report["blocking"])
+        assert report["families"]["types"][f"resolved_{choice}"] == 1
+    with Session(dst) as db:
+        assert db.get(Schema, schema.uid).attributes == other          # a dry run writes nothing
 
 
 def test_a_beam_model_admitted_at_the_source_stays_in_effect_after_a_clone_into_a_hub_with_its_own_policy(dbs, env):
