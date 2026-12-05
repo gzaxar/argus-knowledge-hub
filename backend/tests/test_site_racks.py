@@ -128,3 +128,17 @@ def test_a_shelf_moved_and_renamed_keeps_its_units_left_to_right(world):
         assert (shelf.start_u, shelf.label) == (start, "VPCON03 / VPCON04")
         assert [s.asset_uid for s in now if s.shelf_uid == shelf.uid] == [left, right]
     db.close()
+
+
+def test_points_that_would_mirror_a_plan_are_refused():
+    """ELI-NP's plan was placed with its writing backwards: three or more points matched in the wrong order fit
+    a mirror image exactly (±0.00 m)."""
+    import pytest
+    from app.services.indoor import IndoorError, fit
+    right = [{"x": 0, "y": 0, "longitude": 26.0500, "latitude": 44.3500},
+             {"x": 100, "y": 0, "longitude": 26.0510, "latitude": 44.3500},
+             {"x": 0, "y": 100, "longitude": 26.0500, "latitude": 44.3493}]
+    assert fit(right, 200, 200)["residual_m"] < 0.01
+    mirrored = [dict(right[0]), dict(right[1], longitude=26.0490), dict(right[2])]
+    with pytest.raises(IndoorError, match="mirror"):
+        fit(mirrored, 200, 200)

@@ -6,7 +6,7 @@
 * **Placing a plan on the map.** Control points pair a pixel of the plan with the longitude and latitude it is
   at. Two points give a similarity (scale, rotation, position: the plan keeps its shape); three or more an affine
   transform fitted by least squares, with each point's residual in metres — a point far from the fit is a point
-  clicked in the wrong place. The fit is made in metres around the points (a local east/north plane), so the
+  clicked in the wrong place. Points that would turn the plan over (a mirror image) are refused. The fit is made in metres around the points (a local east/north plane), so the
   residuals are distances on the ground.
 * **Placing a record inside.** In a place (a room, a hall), on a level, at a point of a plan — what is known.
   The approved placement supersedes the one before (kept). A point on a plan placed on the map gives the
@@ -333,6 +333,11 @@ def fit(points: list[dict], width: float, height: float) -> dict:
     det = ce[0] * cn[1] - ce[1] * cn[0]
     if abs(det) < 1e-12:
         raise IndoorError("the control points do not place the plan: choose points spread over it")
+    if det > 0:
+        # Pixels' y grows downwards, north upwards: a plan seen from above has a negative determinant. A positive one
+        # turns it over (its writing backwards) — points matched in the wrong order, which three points fit exactly.
+        raise IndoorError("these points turn the plan over, as in a mirror: a point on the map is not the one on the "
+                          "plan — check that each point of the plan is clicked at the same place on the map")
     residuals = []
     for x, y, e, nn in ground:
         de = ce[0] * x + ce[1] * y + ce[2] - e

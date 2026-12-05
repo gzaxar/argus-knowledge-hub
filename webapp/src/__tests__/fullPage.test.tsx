@@ -62,3 +62,17 @@ describe("a map operation in a full-page window (issue #13)", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });
+
+describe("a question asked from a full page", () => {
+  it("stands above the full page (taking a plan off the map asked behind it, and seemed to do nothing)", async () => {
+    const { render, screen, act } = await import("@testing-library/react");
+    const { DialogHost, ask } = await import("../lib/dialogs");
+    const { FullPage } = await import("../components/FullPage");
+    render(<><FullPage open title="Place the plan" onClose={() => {}}><p>plan</p></FullPage><DialogHost /></>);
+    act(() => { void ask("Take the plan off the map?"); });
+    const z = (el: Element | null) => Number(/z-\[(\d+)\]/.exec(el?.className ?? "")?.[1] ?? 0);
+    const question = screen.getByRole("dialog", { name: "Take the plan off the map?" }).parentElement;
+    const page = screen.getByRole("dialog", { name: "Place the plan" });
+    expect(z(question)).toBeGreaterThan(z(page));
+  });
+});
