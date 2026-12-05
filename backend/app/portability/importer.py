@@ -125,11 +125,54 @@ _MODELS = {m.class_.__table__.name: m.class_ for m in Base.registry.mappers if h
 
 
 def archive_rows(plan: Plan, fam: Family) -> Iterator[tuple[str, str, dict]]:
-    """The archive's rows of a family — for a selective import, only those of the chosen workspaces."""
+    """The archive's rows of a family — for a selective import, only those of the chosen workspaces. A document
+    whose code another document holds here comes with the code it is given here (`document_codes`): loaded,
+    staged, promoted and reconciled as such."""
     for c in plan.manifest["families"][fam.name]["chunks"]:
-        for key, row in chunks.read_chunk(plan.checkpoint / c["file"], fam.name):
+        for key, row in chunk_rows(plan, fam, c["file"]):
             if plan.selected is None or _kept(plan, fam, row):
                 yield c["file"], key, row
+
+
+def chunk_rows(plan: Plan, fam: Family, file: str) -> Iterator[tuple[str, dict]]:
+    """One chunk's rows as this import takes them: a document under the code it is given here (document_codes).
+    Every reader that loads or compares rows goes through here — dry run, load, staging and promotion alike."""
+    renamed = (plan.decisions.get("document_codes") or {}) if fam.name == "documents" else {}
+    for key, row in chunks.read_chunk(plan.checkpoint / file, fam.name):
+        if renamed and row.get("uid") in renamed:
+            row = {**row, "code": renamed[row["uid"]]}
+        yield key, row
+
+
+def document_codes(db: Session, plan: Plan) -> dict:
+    """Document codes are unique in the whole installation, and every installation numbers its procedures from
+    PROC-0001: an archive's document whose code a different document holds here is given the code with its
+    workspace's id (PROC-0001-eli), as a demo's are — its uid, revisions and links unchanged. Read against the
+    active database (staging holds only what the archive touches); the same codes are then used everywhere."""
+    from app.models.document import Document
+    if "documents" not in plan.manifest["families"]:
+        return {}
+    out: dict = {}
+    taken: set = set()
+    for c in plan.manifest["families"]["documents"]["chunks"]:
+        for _, row in chunks.read_chunk(plan.checkpoint / c["file"], "documents"):
+            if plan.selected is not None and not _kept(plan, BY_NAME["documents"], row):
+                continue
+            uid, code = row.get("uid"), row.get("code")
+            if not code:
+                continue
+            holder = db.scalar(select(Document.uid).where(Document.code == code))
+            if holder is None or holder == uid:
+                continue
+            base, n = f"{code}-{plan.map_ws(row.get('workspace_id'))}", 1
+            new = base
+            while new in taken or db.scalar(select(Document.uid).where(Document.code == new,
+                                                                     Document.uid != uid)) is not None:
+                n += 1
+                new = f"{base}-{n}"
+            taken.add(new)
+            out[uid] = new
+    return out
 
 
 def _index(plan: Plan) -> dict:
@@ -692,7 +735,7 @@ def _local_key(fam: Family, obj) -> str:
 
 
 def _load_chunk(db: Session, plan: Plan, fam: Family, chunk: dict, pending: dict, report: dict) -> None:
-    for key, row in chunks.read_chunk(plan.checkpoint / chunk["file"], fam.name):
+    for key, row in chunk_rows(plan, fam, chunk["file"]):
         if plan.selected is not None and not _kept(plan, fam, row):
             continue
         local, rm = find_local(db, plan, fam, key, row)
@@ -1001,7 +1044,7 @@ def reconcile(db: Session, plan: Plan, deferred: Optional[list] = None) -> dict:
         rows = 0
         for c in plan.manifest["families"][fam.name]["chunks"]:
             ch = hashlib.sha256()
-            for key, row in chunks.read_chunk(plan.checkpoint / c["file"], fam.name):
+            for key, row in chunk_rows(plan, fam, c["file"]):
                 seen += 1
                 if seen % 200 == 0:
                     jobs.report(f"reconciling {fam.name}", seen, total)

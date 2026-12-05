@@ -1703,6 +1703,32 @@ def test_a_later_import_rebuilds_although_an_earlier_one_brought_events_staging_
     assert reconciliation["passed"]
 
 
+def test_a_document_whose_code_a_document_here_holds_comes_with_its_workspace_in_the_code(dbs, env):
+    """Every installation numbers its documents from the same codes, unique in the installation: the archive's
+    document whose code a different document here holds is loaded as <code>-<workspace> — same uid, revisions and
+    links — decided by the dry run on the active database, so staging, promotion and reconciliation agree. Here's
+    document keeps its code (the ELI import: PROC-0001 was a test procedure here)."""
+    from app.models.document import Document
+    src, dst = dbs(), dbs()
+    s = populate(src, env.tmp)
+    with Session(src) as db:
+        code = db.get(Document, s.doc).code
+    with Session(dst) as db:
+        db.add(Workspace(id="mine", name="Mine"))
+        db.flush()
+        db.add(Document(uid="mine-1", workspace_id="mine", code=code, title="Ours"))
+        db.commit()
+    view, _ = run_export(src, env, s)
+    _, report = run_import(dst, env, view["git"]["tag"], expect_ready=False)
+    assert report["ready"], report.get("blocking")
+    assert report["document_codes"] == [{"uid": s.doc, "code": f"{code}-{s.inv}"}]
+    _, reconciliation = run_import(dst, env, view["git"]["tag"])
+    assert reconciliation["passed"]
+    with Session(dst) as db:
+        assert db.get(Document, s.doc).code == f"{code}-{s.inv}"
+        assert db.get(Document, "mine-1").code == code
+
+
 def test_a_new_installations_empty_default_workspace_does_not_block_a_restore(dbs, env):
     """A new installation makes a default workspace ("main"); restore needs an empty instance, and a workspace
     nobody has put anything in leaves it empty. One holding records still blocks it."""

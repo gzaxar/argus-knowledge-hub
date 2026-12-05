@@ -268,6 +268,8 @@ export interface DryRunReport {
     local?: Record<string, unknown>; archive?: Record<string, unknown> }[];
   blocking_count?: number;
   catalogue_conflicts?: { family: string; key: string; reason: string }[];
+  /** The archive's documents loaded under another code: theirs is another document's here. */
+  document_codes?: { uid: string; code: string }[];
   identity_candidates?: { archive: string; here: string; identifier: string; value: string }[];
   unresolved_references?: { family: string; key: string; missing: [string, string][] }[];
   unresolved_reference_count?: number;

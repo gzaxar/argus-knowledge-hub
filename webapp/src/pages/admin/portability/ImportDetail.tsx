@@ -422,6 +422,8 @@ function DryRun({ r, current, onResolve, resolving, onAccept }: { r: DryRunRepor
       <Issues title="Blocking" items={otherBlocking.map((b) => `${b.family} ${b.key}: ${b.reason}`)} tone="rose" />
       <Issues title="Catalogue conflicts (never overwritten; review the type here)" tone="rose"
               items={(r.catalogue_conflicts ?? []).map((c) => `${c.key}: ${c.reason}`)} />
+      <Issues title="Documents given a new code here (their code is another document's in this installation; uid, revisions and links unchanged)" tone="slate"
+              items={(r.document_codes ?? []).map((d) => `${d.code} (document ${d.uid.slice(0, 8)})`)} />
       <Issues title="Identity candidates (opened for review after import, never merged)" tone="amber"
               items={(r.identity_candidates ?? []).map((c) => `${c.identifier} ${c.value}: archive ${c.archive.slice(0, 8)} ↔ here ${c.here.slice(0, 8)}`)} />
       <Issues title={`Unresolved references (${r.unresolved_reference_count ?? 0}; outcome: ${r.unresolved_references_outcome})`} tone="amber"
