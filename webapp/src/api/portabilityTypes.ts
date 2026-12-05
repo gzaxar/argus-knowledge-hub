@@ -264,10 +264,12 @@ export interface DryRunReport {
   note?: string;
   workspaces?: { archive: string; local: string; exists: boolean }[];
   families?: Record<string, Record<string, number>>;
-  blocking?: { family: string; key: string; reason: string; resolvable?: boolean; fields?: string[];
+  blocking?: { family: string; key: string; name?: string; reason: string; resolvable?: boolean; fields?: string[];
     local?: Record<string, unknown>; archive?: Record<string, unknown> }[];
   blocking_count?: number;
   catalogue_conflicts?: { family: string; key: string; reason: string }[];
+  /** The archive's documents loaded under another code: theirs is another document's here. */
+  document_codes?: { uid: string; code: string }[];
   identity_candidates?: { archive: string; here: string; identifier: string; value: string }[];
   unresolved_references?: { family: string; key: string; missing: [string, string][] }[];
   unresolved_reference_count?: number;

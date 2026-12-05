@@ -1,8 +1,9 @@
 {"$row": 1, "checksum": "d45c176e4d9c99917e36703a4a679cfc938f777fd7c472c84e56089169c5dc1a", "options": null, "package_id": "core-facility", "version": "2.0.0", "workspace_id": "it-services-demo"}
-{"$row": 2, "checksum": "7b1ef7f7e86d3f44339769125cc772c6baeceaa75093c33ae5c7339cecf223d3", "options": {"scope": "all"}, "package_id": "core-objects", "version": "2.4.0", "workspace_id": "it-services-demo"}
-{"$row": 3, "checksum": "da16f5f399767c53d195468d458d527b3813dbc55c04ec5ce3885e266bdfb6ef", "options": {"scope": "all"}, "package_id": "core-records", "version": "1.0.0", "workspace_id": "it-services-demo"}
-{"$row": 4, "checksum": "ec344c22615aa2671d161d0d6faa6b12dd435d5441f699ed420ea1d03e504cbd", "options": {"scope": "all"}, "package_id": "it", "version": "1.2.0", "workspace_id": "it-services-demo"}
+{"$row": 2, "checksum": "b3d67c91eb133e4b61630b3649191e70f93ee671f6e258af7fa3c03d269f857e", "options": {"scope": "all"}, "package_id": "core-objects", "version": "2.5.0", "workspace_id": "it-services-demo"}
+{"$row": 3, "checksum": "17f396cb1b728c927105d6d62a39dc292e5c945fed01de320601972a95bc0765", "options": {"scope": "all"}, "package_id": "core-records", "version": "1.1.0", "workspace_id": "it-services-demo"}
+{"$row": 4, "checksum": "dd4ab0d8de4ea1088af1c5cafcb5a39ac8741a18d8e23b16505d9e9afdc79039", "options": {"scope": "all"}, "package_id": "it", "version": "1.3.0", "workspace_id": "it-services-demo"}
 {"$row": 5, "checksum": "63cbf6d75cfd60e16df819c2f8bdf793ffe7e9c0a38382bf53416e7ca07830e4", "options": {"scope": "all"}, "package_id": "civil-access", "version": "1.0.0", "workspace_id": "it-services-demo"}
 {"$row": 6, "checksum": "ddf40e9ee864b4c531021191808eae93625f58fd8c38d080d94c2ee7f4b9d979", "options": {"scope": "all"}, "package_id": "electrical", "version": "1.1.0", "workspace_id": "it-services-demo"}
 {"$row": 7, "checksum": "fe9521c6fb31b1cb2c3639b4e20ca693a705eedd4500f9bc86fbe3d20e5d7aac", "options": {"scope": "all"}, "package_id": "hvac", "version": "1.1.0", "workspace_id": "it-services-demo"}
 {"$row": 8, "checksum": "f62f155a74a7e00b41d2d77e45838de1fc22cd3f0854518618154a061c948316", "options": {"scope": "all"}, "package_id": "administration", "version": "1.0.0", "workspace_id": "it-services-demo"}
+{"$row": 9, "checksum": "9309db70a0b104e5696db88c144c916818bee77ea0edf2320ce04628720b388b", "options": null, "package_id": "glpi", "version": "1.0.0", "workspace_id": "it-services-demo"}

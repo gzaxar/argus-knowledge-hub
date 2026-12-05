@@ -1,17 +1,10 @@
-# What GLPI holds that the IT catalogue did not: software, licences and peripherals, and the provenance every
-# record imported from GLPI carries. ARGUS owns these definitions; GLPI's own custom types and fields are
-# never written here — they become workspace types through a reviewed proposal (app/integrations/glpi).
+# What the IT catalogue adds to the generic types: IT's own criticalities, the plant fields an IT unit is not
+# asked, the relations between software, licences, peripherals and computers. (Since 1.3 the provenance of
+# records imported from GLPI — its source option, its link and unmapped fields — is the glpi package's, installed
+# only where GLPI is imported.)
 
 extends:
-  - area: ticket_types
-    type: base
-    options:
-      argus_source:
-        - {id: glpi, value: GLPI}
   - type: Item
-    attributes:
-      - {key: glpi_url, name: GLPI link, readonly: true}
-      - {key: glpi_unmapped, name: Other GLPI fields, type: text, readonly: true, description: "GLPI fields ARGUS does not map, as GLPI gave them (JSON)."}
     # Since 1.2, how critical an IT unit or record is, in IT's own words (Item's Criticality, offered by type): a
     # switch, a server or a segment is service-critical, redundant, in the security and compliance scope… — not
     # safety- or mission-critical, the words of the plant. A workspace with the accelerator package still offers
@@ -56,10 +49,6 @@ extends:
     options:
       condition:
         - {id: faulty, value: Faulty, not_for: [IT Equipment]}
-  - type: Record
-    attributes:
-      - {key: glpi_url, name: GLPI link, readonly: true}
-      - {key: glpi_unmapped, name: Other GLPI fields, type: text, readonly: true, description: "GLPI fields ARGUS does not map, as GLPI gave them (JSON)."}
 
 reference_relations:
   attached_to: "attached to"
@@ -76,5 +65,4 @@ restricted_classes:
   - {id: license_keys, description: "Software licence keys and activation codes."}
 
 imports:
-  - {importer: glpi, description: "GLPI 10 or 11 through its REST API: assets, network ports, software and licences, locations, contracts, tickets, problems, changes and documents; custom assets and fields through a reviewed schema proposal."}
   - {importer: locations, description: "Where equipment is, from a survey file."}

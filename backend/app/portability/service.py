@@ -794,9 +794,18 @@ def dry_run(db: Session, imp: PortabilityImport, actor: str, cfg: Config,
     expect(imp, "dry_run_ready", "awaiting_approval")
     if decisions:
         imp.decisions = {**(imp.decisions or {}), **decisions}
+    if imp.mode != "evidence":
+        # Codes another document holds here, read on the active database: decided now, so staging, promotion and
+        # reconciliation all load the archive's documents under the same codes.
+        plan = _plan(imp, cfg, staged=False)
+        codes = importer.document_codes(db, plan)
+        if codes != (imp.decisions or {}).get("document_codes", {}):
+            imp.decisions = {**(imp.decisions or {}), "document_codes": codes}
     plan = _plan(imp, cfg, staged=False)
     report = {"mode": imp.mode, "export_id": imp.manifest["export_id"], "labels": imp.manifest["labels"]} \
         if imp.mode == "evidence" else importer.dry_run(db, plan)
+    if (imp.decisions or {}).get("document_codes"):
+        report["document_codes"] = [{"uid": u, "code": c} for u, c in imp.decisions["document_codes"].items()]
     if imp.mode == "evidence":
         report["ready"] = True
         report["note"] = "evidence-only: kept read-only, nothing loaded into active state"

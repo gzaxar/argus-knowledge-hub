@@ -506,7 +506,8 @@ Imported history is never inserted into a local audit day that is already sealed
 | same key and origin, unchanged here since the last import | update (an increment) |
 | same uid, divergent content | block (A12) |
 | matching immutable external identifier | identity candidate; never a merge (A13) |
-| same type id, other definition | a catalogue conflict to review; never overwritten (A14) |
+| same document code, another document | the archive's document is loaded as `<code>-<workspace>` (same uid, revisions and links): codes are unique in the installation and every installation numbers from the same ones. Decided by the dry run on the active database (`document_codes`), so staging, promotion and reconciliation load and compare the same rows |
+| same type id, other definition | never overwritten without a decision (A14): the dry run shows what differs attribute by attribute, and the importer chooses keep what is here or use the archive's version (`catalogue_conflicts`, as for icons and equipment classes). A type that differs only by `updated_at` (saved again here) is identical |
 | a column this release added, absent from an older archive and empty here | equal (`groups.email_domains`) |
 | a derived column (`assets.site_shared`) | the archive's value; the flush guards that derive it stand aside while an archive loads |
 | a `ledger` relation of a record with no ledger facts (no binding, no decision) | kept as the source had it: a rebuild has nothing to make it from |
