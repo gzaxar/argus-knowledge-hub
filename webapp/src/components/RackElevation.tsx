@@ -1,6 +1,7 @@
 /**
  * A rack drawn as it stands: one face, units numbered from the bottom, what is mounted as blocks. Read-only by
- * default; with `onDrop` a block can be dragged to another unit (the row it is dropped on becomes its lowest).
+ * default; with `onDrop` a block can be dragged to another unit (it lands as it was held: grabbed by its middle, its
+ * middle goes where it is dropped).
  */
 import { useSyncExternalStore } from "react";
 import type { RackElevationView, RackMountingView, RackProblem } from "../api/client";
@@ -59,19 +60,29 @@ export function RackFace({ view, face, selected, onSelect, onDrop, problems = []
   const startDrag = (m: RackMountingView, down: React.PointerEvent) => {
     if (!onDrop || down.button !== 0) return;
     const from = { x: down.clientX, y: down.clientY };
+    // Where in the block it was taken: grabbed by its middle, it lands with its middle under the pointer (it used to
+    // land with its lowest unit there, a few units off, and a move of one unit did not move it).
+    const grabbed = unitAt(down.clientX, down.clientY, units);
+    const offset = grabbed && m.start_u != null ? Math.max(0, Math.min(m.height_u - 1, grabbed.u - m.start_u)) : 0;
+    const lowest = (at: { face: "front" | "rear"; u: number }) =>
+      ({ face: at.face, u: Math.min(units - m.height_u + 1, Math.max(1, at.u - offset)) });
     let moved = false;
     const move = (e: PointerEvent) => {
       if (!moved && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 5) return;
       moved = true;
       const at = unitAt(e.clientX, e.clientY, units);
-      setLanding(at ? { ...at, height: m.height_u } : null);
+      setLanding(at ? { ...lowest(at), height: m.height_u } : null);
     };
     const up = (e: PointerEvent) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       setLanding(null);
       const at = moved ? unitAt(e.clientX, e.clientY, units) : null;
-      if (at) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 0); onDrop(m.uid, at.u, at.face); }
+      if (at) {
+        const to = lowest(at);
+        suppressClick = true; setTimeout(() => { suppressClick = false; }, 0);
+        if (to.u !== m.start_u || to.face !== m.face) onDrop(m.uid, to.u, to.face);
+      }
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
