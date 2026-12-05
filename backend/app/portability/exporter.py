@@ -377,16 +377,60 @@ def prescan(db: Session, sc: Scope, classifications: list[str], decisions: dict,
     blobs = Blobs(None, decisions, encrypted, policy=policy)
     sc = Scope(workspaces=sc.workspaces, watermark={t: 2 ** 62 for t in SEQUENCED_TABLES},
                excluded_uids=sc.excluded_uids, hidden=sc.hidden, excluded_claims=sc.excluded_claims)
+    found: list = []
     for fam in FAMILIES:
-        if fam.blobs:
-            stage = f"Inspecting attachment records in {fam.name}"
-            report(stage, 0, force=True)
-            for count, _ in enumerate(rows_of(db, fam, sc, blobs, classifications), 1):
-                report(stage, count)
+        if fam.group == "projection":
+            continue
+        # Every record's text too, as generating will: a secret in a document's body is found here, with a
+        # link to it and a decision to take, not only when the export is generated.
+        stage = f"Inspecting {'attachment records in ' if fam.blobs else ''}{fam.name}"
+        report(stage, 0, force=True)
+        screened, undecided, redacted, kept = secret_scan.screen_rows(
+            fam.name, rows_of(db, fam, sc, blobs if fam.blobs else None, classifications), decisions)
+        for count, _ in enumerate(screened, 1):
+            report(stage, count)
+        found += [{**f, "outcome": None} for f in undecided] + [{**f, "outcome": "redact"} for f in redacted] + \
+                 [{**f, "outcome": "keep"} for f in kept]
+    row_secrets = [{**f, "id": f"secret:{f['where']}", "options": list(secret_scan.ROW_OUTCOMES),
+                    "record": locate(db, f["where"])} for f in found[:200]]
+    pending = [f for f in found if f["outcome"] is None]
     return {"inspected": len(blobs.reports), "secrets": blobs.secrets[:50], "needs_decision": blobs.needs_decision,
             "excluded": blobs.excluded, "missing": blobs.missing[:50], "missing_count": len(blobs.missing),
-            "uninspected": blobs.uninspected[:200],
-            "ready": not blobs.secrets and not blobs.needs_decision and not blobs.missing}
+            "uninspected": blobs.uninspected[:200], "row_secrets": row_secrets, "row_secrets_pending": len(pending),
+            "ready": not blobs.secrets and not blobs.needs_decision and not blobs.missing and not pending}
+
+
+def locate(db: Session, where: str) -> Optional[dict]:
+    """The record a finding is in, as a person finds it in ARGUS: its name and the page that shows it."""
+    m = re.match(r"^([a-z_]+)\[([^\]]+)\]", where)
+    if not m:
+        return None
+    family, key = m.groups()
+    try:
+        if family == "document_revisions":
+            from app.models.document import Document, DocumentRevision
+            rev = db.get(DocumentRevision, key)
+            doc = db.get(Document, rev.document_uid) if rev is not None else None
+            if doc is not None:
+                return {"label": f"{doc.title} — revision {rev.revision_number}", "path": f"/documents/{doc.uid}"}
+        elif family == "documents":
+            from app.models.document import Document
+            doc = db.get(Document, key)
+            if doc is not None:
+                return {"label": doc.title, "path": f"/documents/{doc.uid}"}
+        elif family == "assets":
+            from app.models.asset import Asset
+            a = db.get(Asset, key)
+            if a is not None:
+                return {"label": f"{a.key or ''} {a.name}".strip(), "path": f"/assets/{a.uid}"}
+        elif family == "issues":
+            from app.models.issue import Issue
+            i = db.get(Issue, key)
+            if i is not None:
+                return {"label": f"{i.key or ''} {i.title}".strip(), "path": f"/tickets/{i.uid}"}
+    except Exception:  # noqa: BLE001 — a link is a help, never a reason to fail
+        db.rollback()
+    return None
 
 
 # --------------------------------------------------------------------------- generate
@@ -474,6 +518,8 @@ def _generate(engine, export_id, mode, workspaces, out_dir, staging, store, sign
                                                        for u in db.scalars(select(User))])
         blobs = Blobs(staging, decisions, envelope is not None, policy=policy)
         findings: list = []
+        secrets_redacted: list = []
+        secrets_kept: list = []
         families: dict = {}
         for group in GROUP_ORDER:
             for fam in [f for f in FAMILIES if f.group == group]:
@@ -481,8 +527,12 @@ def _generate(engine, export_id, mode, workspaces, out_dir, staging, store, sign
                     continue
                 from .jobs import report
                 report(f"Exporting {fam.name}", force=True)
-                items = list(rows_of(db, fam, sc, blobs, classifications, ident))
-                findings += secret_scan.scan_rows(fam.name, items)
+                screened, undecided, redacted, kept = secret_scan.screen_rows(
+                    fam.name, rows_of(db, fam, sc, blobs, classifications, ident), decisions)
+                items = list(screened)
+                findings += undecided
+                secrets_redacted += [f["where"] for f in redacted]
+                secrets_kept += [f["where"] for f in kept]
                 written = chunks.write_chunks(out_dir, f"{group}-{fam.name}", fam.name, items)
                 families[fam.name] = {
                     "group": group, "authoritative": fam.authoritative, "sequenced": fam.sequenced,
@@ -491,7 +541,8 @@ def _generate(engine, export_id, mode, workspaces, out_dir, staging, store, sign
                     "chunks": written, "schema": f"format/families/{fam.name}.schema.json"}
         if findings or blobs.secrets:
             raise ExportError("the export holds what looks like a secret; nothing was stored or published",
-                              code="secret_found", detail={"findings": (findings + blobs.secrets)[:50]})
+                              code="secret_found", detail={"findings": [{**f, "record": locate(db, f["where"])}
+                                                                        for f in (findings + blobs.secrets)[:50]]})
         if blobs.needs_decision:
             raise ExportError(f"{len(blobs.needs_decision)} blob(s) could not be inspected or carry restricted "
                               "markers, and need a decision", code="blob_review",
@@ -565,7 +616,10 @@ def _generate(engine, export_id, mode, workspaces, out_dir, staging, store, sign
         "site_dependencies": site_dependencies,
         "closure": {"dependencies": [_public(d) for d in analysis["dependencies"]],
                     "automatic": analysis["automatic"],
-                    "decisions": {k: v for k, v in decisions.items() if not k.startswith("blob:")}},
+                    "decisions": {k: v for k, v in decisions.items()
+                                  if not k.startswith(("blob:", "secret:")) and k != "found_secrets"}},
+        # Secrets found in records' text and what the approver decided: replaced by "[redacted]", or let through.
+        "secrets": {"redacted": secrets_redacted[:1000], "kept": secrets_kept[:1000]},
         "invariants": inv_summary,
         "encryption": ({**envelope.metadata(), "covers": ["data chunks", "blobs", "blobs.manifest.ndjson"]}
                        if envelope is not None else None),

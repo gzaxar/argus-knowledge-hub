@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { portabilityApi, problemText, workspacesApi } from "../../../api/client";
-import type { Dependency, ExportView, PortabilityJob } from "../../../api/portabilityTypes";
+import type { Dependency, ExportView, PortabilityJob, RowSecret } from "../../../api/portabilityTypes";
 import { ActionButton, bytes, Empty, ErrorBox, EXPORT_STEPS, JobProgress, JobsPanel, KV, Labels, LegalHold, Mono, PolicySummary, Section,
   StateBadge, Steps, UninspectedList, useJob, when } from "./shared";
 import { SchedulePanel } from "./Schedules";
@@ -107,6 +107,7 @@ export function ExportDetailPage() {
   const blocked = e.analysis.closure?.blocked?.length ?? 0;
   const secrets = e.analysis.blobs?.secrets?.length ?? 0;
   const undecided = e.analysis.blobs?.needs_decision?.length ?? 0;
+  const textSecrets = e.analysis.blobs?.row_secrets_pending ?? 0;
   const missing = e.analysis.blobs?.missing_count ?? e.analysis.blobs?.missing?.length ?? 0;
   const busy = step.isPending ? step.variables : null;
 
@@ -161,10 +162,13 @@ export function ExportDetailPage() {
                     {secrets > 0 && <li>{secrets} secret(s) found inside files (under <i>Content inspection</i>): the content
                       must be corrected, then <b>Analyse again</b>.</li>}
                     {undecided > 0 && <li>{undecided} file(s) need a decision under <i>Content inspection</i>.</li>}
+                    {textSecrets > 0 && <li>{textSecrets} secret(s) found in records&apos; text: open each record from{" "}
+                      <a href="#content-inspection" className="underline">Content inspection</a> to correct it, or decide there
+                      to redact it or export it as it is.</li>}
                     {missing > 0 && <li>{missing} attachment file(s) are missing from storage (listed under <i>Content
                       inspection</i>). Put them back, then <b>Analyse again</b>. If every file is missing, the process that
                       analysed this export did not see the attachments volume.</li>}
-                    {!(unresolved || blocked || secrets || undecided || missing) && <li>its analysis is out of date:
+                    {!(unresolved || blocked || secrets || undecided || missing || textSecrets) && <li>its analysis is out of date:
                       press <b>Analyse again</b>.</li>}
                   </ul>
                   <p>Then {needsConfirm ? <>tick <i>I confirm this high-risk approval</i> and </> : ""}press <b>Approve</b>;
@@ -378,7 +382,7 @@ function BlobReview({ e, running, onSaved, onError }: { e: ExportView; running: 
   const save = useMutation({ mutationFn: () => portabilityApi.decideExportJob(e.id, draft), onSuccess: onSaved, onError });
   if (!b) return null;
   return (
-    <Section title={`Content inspection (${b.inspected} blob${b.inspected === 1 ? "" : "s"})`}
+    <Section id="content-inspection" title={`Content inspection (${b.inspected} blob${b.inspected === 1 ? "" : "s"})`}
              right={editable && Object.keys(draft).length > 0 && (
                <button type="button" onClick={() => save.mutate()} disabled={save.isPending}
                        className="rounded bg-slate-900 px-3 py-1.5 text-sm font-medium text-white">
@@ -389,6 +393,9 @@ function BlobReview({ e, running, onSaved, onError }: { e: ExportView; running: 
           <div className="font-medium">Secrets found inside files — the export is refused until the content is corrected.</div>
           <ul className="mt-1 list-disc pl-5 text-xs">{b.secrets.slice(0, 10).map((f, i) => <li key={i}><span className="font-mono">{f.where}</span>: {f.kind}</li>)}</ul>
         </div>
+      )}
+      {(b.row_secrets?.length ?? 0) > 0 && (
+        <RowSecrets items={b.row_secrets!} editable={editable} draft={draft} setDraft={setDraft} />
       )}
       {(b.missing?.length ?? 0) > 0 && (
         <div className="mb-3 rounded border border-amber-200 bg-amber-50 p-2 text-sm text-amber-900">
@@ -401,7 +408,8 @@ function BlobReview({ e, running, onSaved, onError }: { e: ExportView; running: 
           {(b.missing_count ?? b.missing.length) > 10 && <p className="mt-1 text-xs">… and {(b.missing_count ?? b.missing.length) - 10} more.</p>}
         </div>
       )}
-      {b.needs_decision.length === 0 && b.secrets.length === 0 ? (
+      {(b.row_secrets?.length ?? 0) > 0 && b.needs_decision.length === 0 && b.secrets.length === 0 ? null
+        : b.needs_decision.length === 0 && b.secrets.length === 0 ? (
         <Empty>{(b.uninspected ?? []).length > 0
           ? `No secret found, and nothing that needs a decision; ${b.uninspected!.length} file(s) could not be inspected (below).`
           : "Every file was inspected: no secret, and nothing that needs a decision."}</Empty>
@@ -432,6 +440,57 @@ function BlobReview({ e, running, onSaved, onError }: { e: ExportView; running: 
       {b.excluded.length > 0 && <p className="mt-2 text-xs text-slate-500">{b.excluded.length} file(s) left out by decision.</p>}
       {(b.uninspected ?? []).length > 0 && <div className="mt-3"><UninspectedList items={b.uninspected!} /></div>}
     </Section>
+  );
+}
+
+const SECRET_HELP: Record<string, string> = {
+  redact: "replaced by [redacted] in the archive; the record in ARGUS is not changed",
+  keep: "exported as it is: the value leaves ARGUS, and the manifest says so",
+};
+
+/** Secrets found in records' text: each one's record, to open and correct it, and what to do with it. */
+function RowSecrets({ items, editable, draft, setDraft }: { items: RowSecret[]; editable: boolean;
+  draft: Record<string, string>; setDraft: (d: Record<string, string>) => void }) {
+  const pending = items.filter((f) => !f.outcome).length;
+  const all = (o: string) => setDraft({ ...draft, ...Object.fromEntries(items.map((f) => [f.id, o])) });
+  return (
+    <div className="mb-3 rounded border border-rose-200 bg-rose-50 p-2 text-sm text-rose-900">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="font-medium">
+          {items.length} secret(s) found in records&apos; text{pending ? ` — ${pending} still to decide` : ""}. Correct the
+          record and analyse again, or decide here.
+        </div>
+        {editable && (
+          <div className="flex gap-2 text-xs">
+            <button type="button" onClick={() => all("redact")} className="rounded border border-rose-300 bg-white px-2 py-1">Redact all</button>
+            <button type="button" onClick={() => all("keep")} className="rounded border border-rose-300 bg-white px-2 py-1">Export all as they are</button>
+          </div>
+        )}
+      </div>
+      <table className="mt-2 w-full text-sm">
+        <tbody>
+          {items.map((f) => (
+            <tr key={f.id} className="border-t border-rose-100 align-top">
+              <td className="py-1.5 pr-2">
+                {f.record ? <Link to={f.record.path} target="_blank" className="font-medium text-indigo-700 hover:underline">{f.record.label}</Link>
+                  : <span className="text-rose-800">record not found</span>}
+                <div className="text-xs text-rose-700">{f.kind} · <span className="font-mono">{f.where}</span></div>
+              </td>
+              <td className="w-80 py-1.5">
+                {editable ? (
+                  <select aria-label={`Decision for ${f.where}`} value={draft[f.id] ?? f.outcome ?? ""}
+                          onChange={(ev) => setDraft({ ...draft, [f.id]: ev.target.value })}
+                          className="w-full rounded border border-rose-300 bg-white px-2 py-1 text-sm">
+                    <option value="">Choose…</option>
+                    {f.options.map((o) => <option key={o} value={o}>{o === "redact" ? "Redact" : "Export as it is"} — {SECRET_HELP[o]}</option>)}
+                  </select>
+                ) : <span>{f.outcome === "redact" ? "redacted" : f.outcome === "keep" ? "exported as it is" : "—"}</span>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
