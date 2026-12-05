@@ -598,9 +598,12 @@ def placement_out(db: Session, p: IndoorPlacement) -> dict:
 
 
 def _container_of(db: Session, asset: Asset) -> Optional[str]:
-    """What a record is in, by whichever way it was said: placed inside a place, its location attribute, or a
-    `located in` relation (derived or asserted). A converter in a rack is usually only the last two."""
+    """What a record is in, by whichever way it was said: placed inside a place, its location attribute, a
+    `located in` relation (derived or asserted), the rack it is mounted in, or — a module of a crate, a channel of
+    a power supply — what it is `part of`. A converter in a rack is usually only the located-in or the mounting;
+    a corrector channel of a crate in a rack is only `part of` the crate."""
     from app.models.asset import Relation
+    from app.services.racks import mounting_of
     p = current(db, asset.uid)
     if p is not None and p.place_uid:
         return p.place_uid
@@ -609,8 +612,15 @@ def _container_of(db: Session, asset: Asset) -> Optional[str]:
         target = db.get(Asset, loc.strip()) or db.scalar(select(Asset).where(Asset.key == loc.strip()))
         if target is not None:
             return target.uid
+    located = db.scalar(select(Relation.to_asset_uid).where(Relation.from_asset_uid == asset.uid,
+                                                            Relation.relation_type == "located in").limit(1))
+    if located:
+        return located
+    mounted = mounting_of(db, asset.uid)
+    if mounted is not None:
+        return mounted.rack_uid
     return db.scalar(select(Relation.to_asset_uid).where(Relation.from_asset_uid == asset.uid,
-                                                         Relation.relation_type == "located in").limit(1))
+                                                         Relation.relation_type == "part of").limit(1))
 
 
 def plan_offer(db: Session, asset_uid: str, may=None) -> Optional[dict]:

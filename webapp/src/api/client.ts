@@ -3545,6 +3545,8 @@ export interface RackElevationView {
   plan?: { uid: string; name: string } | null;
   /** Units said to be in the rack that have no position in it yet. */
   unplaced?: RackCandidate[];
+  /** Units mounted here whose Located in does not say this rack. */
+  not_located?: string[];
 }
 export interface RackOp {
   op: "place" | "shelf" | "reserve" | "update" | "remove";
@@ -3582,6 +3584,9 @@ export const racksApi = {
   apply: (uid: string, operations: RackOp[]) =>
     request<RackChangeResult>(`/v1/racks/${encodeURIComponent(uid)}/apply`, { method: "POST", body: json({ operations }) }),
   candidates: (q: string) => request<RackCandidate[]>(`/v1/racks/candidates?q=${encodeURIComponent(q)}`),
+  /** Every unit mounted here gets this rack as its Located in. */
+  locate: (uid: string) => request<{ located: number; notes: string[]; elevation: RackElevationView }>(
+    `/v1/racks/${encodeURIComponent(uid)}/locate`, { method: "POST" }),
   /** Where a unit is mounted now; null when it is in no rack. */
   of: (assetUid: string) =>
     request<{ mounting_uid: string; rack: { uid: string; key: string | null; name: string }; kind: string;
@@ -3594,6 +3599,8 @@ export type PlanLayerId = "places" | "beamline" | "racks" | "fixed" | "devices" 
 export interface PlanLayerItem {
   uid: string; key: string | null; name: string; type: string; x: number; y: number; layer: PlanLayerId;
   tickets: number; activities: number;
+  /** How high its floor stands above the plan's ground, in metres (0: the ground floor, or no floor said). */
+  floor_m?: number;
   /** A rack: one point, however many units it holds. */
   rack?: { holds: number; mounted: boolean };
 }

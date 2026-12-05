@@ -92,6 +92,21 @@ def rack_preview(uid: str, body: RackChange, workspace_id: str = Depends(require
     return racks.plan(db, _rack(db, uid, workspace_id, grants), _ops(body))
 
 
+@router.post("/{uid}/locate")
+def rack_locate(uid: str, identity=Depends(get_identity), workspace_id: str = Depends(require_permission("modify")),
+                grants=Depends(get_grants), db: Session = Depends(get_db)):
+    """Every unit mounted here gets this rack as its `Located in`, as mounting it through the editor does: for units
+    mounted by an import or a script that did not say so. What cannot be written is reported, not hidden."""
+    rack = _rack(db, uid, workspace_id, grants)
+    if rack.workspace_id != workspace_id:
+        raise HTTPException(status_code=403, detail="a rack is changed from its own workspace")
+    view = racks.elevation(db, rack)
+    changes = [{"op": "place", "asset_uid": u} for u in view["not_located"]]
+    notes = racks.follow_location(db, rack, changes, actor_of(identity))
+    db.commit()
+    return {"located": len(changes) - len(notes), "notes": notes, "elevation": racks.elevation(db, rack)}
+
+
 @router.post("/{uid}/apply")
 def rack_apply(uid: str, body: RackChange, identity=Depends(get_identity),
                workspace_id: str = Depends(require_permission("modify")), grants=Depends(get_grants),

@@ -58,6 +58,15 @@ export default function RackEditor() {
     },
   });
 
+  const locate = useMutation({
+    mutationFn: () => racksApi.locate(uid!),
+    onSuccess: (r) => {
+      queryClient.invalidateQueries({ queryKey: ["rack", uid] });
+      queryClient.invalidateQueries({ queryKey: ["relations"] });
+      notify(`${r.located} unit${r.located === 1 ? "" : "s"} now in this rack.${r.notes.length ? `\n${r.notes.join("\n")}` : ""}`, "info");
+    },
+  });
+
   if (stored.isError) return <p className="text-sm text-rose-700">{problemText(stored.error)}</p>;
   if (!stored.data) return <p className="text-sm text-slate-500">Loading…</p>;
   const staged = ops.length > 0 && preview.data ? preview.data : null;
@@ -183,6 +192,20 @@ export default function RackEditor() {
               {sel.evidence && <p className="mt-2 text-xs text-slate-500">Read from a photograph: {JSON.stringify(sel.evidence)}</p>}
               <button type="button" onClick={() => takeOut(sel)} className="mt-3 rounded border border-red-200 px-2 py-1 text-xs text-red-600 hover:bg-red-50">
                 Take it out of the rack
+              </button>
+            </Card>
+          )}
+
+          {(stored.data.not_located ?? []).length > 0 && (
+            <Card title="Mounted here, located elsewhere">
+              <p className="text-xs text-slate-500">
+                {stored.data.not_located!.length} unit{stored.data.not_located!.length === 1 ? " is" : "s are"} mounted in this
+                rack but {stored.data.not_located!.length === 1 ? "does" : "do"} not say so in Located in (mounted by an import,
+                or moved by hand): its room, its floor plan and the map do not show {stored.data.not_located!.length === 1 ? "it" : "them"} here.
+              </p>
+              <button type="button" disabled={locate.isPending} onClick={() => locate.mutate()}
+                      className="mt-2 rounded bg-slate-900 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50">
+                {locate.isPending ? "Locating…" : "Locate them in this rack"}
               </button>
             </Card>
           )}
