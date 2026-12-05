@@ -857,7 +857,11 @@ def rebuild(db: Session, plan: Plan) -> dict:
     before = {m.__tablename__: db.scalar(select(func.count()).select_from(m)) for m in EVENT_TABLES}
     with writing(db):
         adopted = _adopt_unbacked_relations(db, plan)
-        refs = {db.get(IdentityEvent, int(rm.local_key)).source_ref for rm in _imported(db, plan, "identity_events")}
+        # Every identity event this origin's imports brought — those still here. Staging holds only what the archive
+        # touches (staging.seed): an earlier import's events about records outside it are not there, and their
+        # bindings, replayed from unchanged events, are what they already are.
+        events = (db.get(IdentityEvent, int(rm.local_key)) for rm in _imported(db, plan, "identity_events"))
+        refs = {ev.source_ref for ev in events if ev is not None}
         for ref in sorted(refs):
             state = None
             for ev in db.scalars(select(IdentityEvent).where(IdentityEvent.source_ref == ref).order_by(IdentityEvent.seq)):

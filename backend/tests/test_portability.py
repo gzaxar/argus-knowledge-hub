@@ -1684,6 +1684,25 @@ def test_a_second_full_export_fills_in_what_the_first_import_lacked(dbs, env):
         assert db.scalar(select(BeamModelDocument).where(BeamModelDocument.model_id == "linac")) is not None
 
 
+def test_a_later_import_rebuilds_although_an_earlier_one_brought_events_staging_does_not_hold(dbs, env):
+    """Staging holds what the archive touches; the row map of this origin's earlier imports comes whole. An identity
+    event an earlier import brought about a record outside this archive is not in staging: the rebuild replays the
+    events that are there instead of failing on the missing one (the ELI import, 'NoneType' has no 'source_ref')."""
+    from app.models.portability import PortabilityRowMap
+    src, dst = dbs(), dbs()
+    s = populate(src, env.tmp)
+    first, _ = run_export(src, env, s)
+    first_import, _ = run_import(dst, env, first["git"]["tag"])
+    with Session(dst) as db:
+        origin = db.scalar(select(PortabilityRowMap.origin).where(PortabilityRowMap.import_id == first_import).limit(1))
+        db.add(PortabilityRowMap(origin=origin, family="identity_events", source_key="elsewhere-1",
+                                 local_key="987654321", import_id=first_import, created=True))
+        db.commit()
+    second, _ = run_export(src, env, s)
+    _, reconciliation = run_import(dst, env, second["git"]["tag"])
+    assert reconciliation["passed"]
+
+
 def test_a_new_installations_empty_default_workspace_does_not_block_a_restore(dbs, env):
     """A new installation makes a default workspace ("main"); restore needs an empty instance, and a workspace
     nobody has put anything in leaves it empty. One holding records still blocks it."""
