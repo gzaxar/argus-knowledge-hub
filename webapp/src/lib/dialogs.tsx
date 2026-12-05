@@ -99,7 +99,7 @@ export function DialogHost() {
   return (
     <>
       {q && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
+        <div className="fixed inset-0 z-[3000] flex items-center justify-center bg-black/40 p-4"
              onKeyDown={(e) => { if (e.key === "Escape") answer(q.input ? null : false); }}>
           <div role="dialog" aria-modal="true" aria-label={q.text}
                className="w-full max-w-md rounded-lg bg-white p-5 shadow-xl">
@@ -126,7 +126,7 @@ export function DialogHost() {
           </div>
         </div>
       )}
-      <div className="pointer-events-none fixed bottom-4 right-4 z-[101] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2" aria-live="polite">
+      <div className="pointer-events-none fixed bottom-4 right-4 z-[3001] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2" aria-live="polite">
         {state.notices.map((n) => (
           <div key={n.id} role={n.kind === "error" ? "alert" : "status"}
                className={`pointer-events-auto flex items-start gap-2 rounded border px-3 py-2 text-sm shadow ${
