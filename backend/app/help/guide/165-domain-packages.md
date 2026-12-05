@@ -15,7 +15,8 @@ the review queue, permissions and history, and nothing of any one domain. Everyt
 |---|---|---|
 | Core objects | equipment, products and vendors, places (buildings, areas, racks, stores), ports, cables | core |
 | Core records | parties (companies, universities, agencies) and agreements (contracts) — records that are not equipment | core |
-| IT | network and computing equipment, software, licences; incidents, requests, problems, changes; GLPI | core objects, core records |
+| IT | network and computing equipment, software, licences; incidents, requests, problems, changes | core objects, core records |
+| GLPI | what a record imported from GLPI carries: GLPI as its source, its GLPI link and unmapped fields — install it where GLPI is imported | IT |
 | Safety, fire protection and radiation protection | detectors, extinguishers, suppression, gas and radiation monitors, shielding, sources, dosimeters; fire zones and radiation areas; inspections, findings, incidents, permits to work | core objects |
 | Vacuum, cryogenics and gas handling | pumps, gauges, valves, chambers; cryostats, cryocoolers, dewars, cold boxes; cylinders, regulators, relief devices; leak tests, bake-outs | core objects |
 | Civil works, buildings and access control | rooms, access zones, doors, badge readers, controllers, elevators, cranes; building defects, civil works and access requests | core objects |

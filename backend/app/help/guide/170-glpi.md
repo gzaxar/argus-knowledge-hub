@@ -7,7 +7,9 @@ order: 170
 
 ARGUS can host what a GLPI holds — computers, network equipment, peripherals, ports and addresses, software,
 versions and licences, locations, suppliers, contracts, tickets, problems, changes and their documents — in a
-workspace with the **IT** package. ARGUS keeps its own types: GLPI's are mapped onto them, and GLPI's own
+workspace with the **GLPI** package (it brings the IT package with it). Only where it is installed do records carry
+GLPI as their source, their GLPI link and the GLPI fields ARGUS does not map; a workspace that never imports from
+GLPI has none of it. ARGUS keeps its own types: GLPI's are mapped onto them, and GLPI's own
 custom types and fields come in only once someone approves them.
 
 ## Connecting
