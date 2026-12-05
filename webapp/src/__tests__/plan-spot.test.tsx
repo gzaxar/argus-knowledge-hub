@@ -38,8 +38,9 @@ describe("a device with no point of its own on a plan", () => {
     renderWith(<IndoorCard uid="nf-sc-dh1" editable={false} />);
 
     expect(await screen.findByText(/Not placed itself, but it is in/)).toHaveTextContent("Rack R-A01");
-    expect(screen.getByText(/No point of its own on a plan: shown where its rack/)).toHaveTextContent("NF-RACK-A01");
-    expect(screen.getByTestId("plan")).toHaveTextContent("here, in NF-RACK-A01@60,100!");
+    // The place by its name, as a person calls it (it said ELI-ARE-0002 for the ROOF area).
+    expect(screen.getByText(/No point of its own on a plan: shown where its rack/)).toHaveTextContent("Rack R-A01");
+    expect(screen.getByTestId("plan")).toHaveTextContent("here, in Rack R-A01@60,100!");
     fireEvent.click(screen.getByRole("button", { name: "Show on the floor plan" }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });

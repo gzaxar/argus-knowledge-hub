@@ -39,6 +39,21 @@ import { ExportMenu } from "../../components/ExportMenu";
 import { FollowButton } from "../../components/FollowButton";
 import { useShowKeys } from "../../api/displayPrefs";
 
+/** The records a relation's target text names: the list's label exactly, else a key or a name exactly (any case),
+ *  else the one whose label holds the text. Several or none: the person picks from the list. */
+export function resolveTarget(text: string, records: { uid: string; name: string; key?: string | null }[]): string[] {
+  const t = text.trim().toLowerCase();
+  if (!t) return [];
+  const label = (x: { name: string; key?: string | null }) => (x.key ? `${x.name} (${x.key})` : x.name).toLowerCase();
+  for (const match of [(x: typeof records[number]) => label(x) === t,
+                       (x: typeof records[number]) => (x.key ?? "").toLowerCase() === t,
+                       (x: typeof records[number]) => x.name.toLowerCase() === t]) {
+    const hits = records.filter(match);
+    if (hits.length) return hits.map((x) => x.uid);
+  }
+  return records.filter((x) => label(x).includes(t)).map((x) => x.uid);
+}
+
 function SectionCard({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
@@ -75,6 +90,8 @@ export function AssetDetail() {
   const [relationTarget, setRelationTarget] = useState("");
   const [relationType, setRelationType] = useState("");
   const [relationTargetText, setRelationTargetText] = useState("");
+  // Why Add did nothing: the text names no record, or several (it used to do nothing, silently).
+  const [relationProblem, setRelationProblem] = useState<string | null>(null);
   const targetLabel = (x: { name: string; key?: string | null }) => (x.key ? `${x.name} (${x.key})` : x.name);
   const [showGraph, setShowGraph] = useState(false);
   const [labelType, setLabelType] = useState<string>(LABEL_TYPES[0]);
@@ -169,7 +186,7 @@ export function AssetDetail() {
   // The relations the hub knows the meaning of: one of these counts in impact and root-cause analysis.
   const knownRelations = useQuery({ queryKey: ["relation-semantics"], queryFn: graphApi.relationSemantics, staleTime: 3600_000 });
   const addRelationMutation = useMutation({
-    mutationFn: () => relationsApi.create(uid!, relationTarget, relationType),
+    mutationFn: (target: string) => relationsApi.create(uid!, target, relationType.trim()),
     onSuccess: () => {
       setRelationTarget("");
       setRelationTargetText("");
@@ -441,7 +458,12 @@ export function AssetDetail() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (relationTarget && relationType.trim()) addRelationMutation.mutate();
+              if (!relationType.trim()) { setRelationProblem("Say which relation (e.g. part of, powers, located in)."); return; }
+              const found = relationTarget ? [relationTarget] : resolveTarget(relationTargetText, (allAssets.data ?? []).filter((x) => x.uid !== a.uid));
+              if (found.length === 1) { setRelationProblem(null); addRelationMutation.mutate(found[0]); return; }
+              setRelationProblem(found.length === 0
+                ? `No record is called “${relationTargetText.trim()}”: type part of its name or key and pick it from the list.`
+                : `${found.length} records match “${relationTargetText.trim()}”: pick one from the list.`);
             }}
             className="mt-3 flex gap-2"
           >
@@ -450,6 +472,7 @@ export function AssetDetail() {
               value={relationTargetText}
               onChange={(e) => {
                 setRelationTargetText(e.target.value);
+                setRelationProblem(null);
                 const hit = allAssets.data?.find((x) => x.uid !== a.uid && targetLabel(x) === e.target.value);
                 setRelationTarget(hit ? hit.uid : "");
               }}
@@ -476,6 +499,7 @@ export function AssetDetail() {
               Add
             </button>
           </form>
+          {relationProblem && <p role="alert" className="mt-1 text-[11px] text-rose-700">{relationProblem}</p>}
           {knownRelations.data && relationType.trim() && !knownRelations.data.relations[relationType.trim()] && (
             <p className="mt-1 text-[11px] text-amber-700">
               “{relationType.trim()}” is not a relation ARGUS knows the meaning of: it is kept as a plain link and does

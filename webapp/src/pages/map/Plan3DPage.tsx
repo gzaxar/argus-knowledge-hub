@@ -62,7 +62,8 @@ export default function Plan3DPage() {
     const camera = new THREE.PerspectiveCamera(45, W / H, 0.1, 5000);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.zoomToCursor = true;                  // a scroll goes towards what is pointed at, a rack in a corner too
+    controls.zoomToCursor = true;
+    controls.maxPolarAngle = Math.PI / 2 - 0.05;   // never below the floor: the plan would show mirrored from beneath                  // a scroll goes towards what is pointed at, a rack in a corner too
     scene.add(new THREE.HemisphereLight("#ffffff", "#94a3b8", 1.6));
     const sun = new THREE.DirectionalLight("#ffffff", 1.4);
     sun.position.set(30, 60, 20);

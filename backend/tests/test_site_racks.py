@@ -93,3 +93,14 @@ def test_a_map_with_nothing_of_its_own_opens_on_the_workspaces_site(world):
     assert got.status_code == 200, got.text
     box = got.json()["bbox"]
     assert box is not None and abs(box[0] - 26.050534) < 0.01 and abs(box[1] - 44.349731) < 0.01
+
+
+def test_choosing_where_something_is_offers_places_only(world):
+    """Looking for the place a record is in (Place it inside) finds rooms, areas, buildings and racks — not a chiller
+    or an IOC whose name holds the same word (ROOF found the modulators' chiller and its IOC too)."""
+    w, h = world, world["headers"]
+    roof, rack, chiller = _unit(w, "ROOF", "Area"), _unit(w, "R_ROOF_1", "Rack"), _unit(w, "Chiller ROOF", "Chiller")
+    found = {a["uid"] for a in client.get("/v1/assets", headers=h, params={"q": "ROOF", "places": True}).json()}
+    assert {roof, rack} <= found and chiller not in found
+    every = {a["uid"] for a in client.get("/v1/assets", headers=h, params={"q": "ROOF"}).json()}
+    assert chiller in every

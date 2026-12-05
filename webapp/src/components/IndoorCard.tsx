@@ -100,14 +100,14 @@ export function IndoorCard({ uid, editable }: { uid: string; editable: boolean }
             {spot.via && (
               <p className="mb-1 text-xs text-slate-600">
                 No point of its own on a plan: shown where its {spot.via.type.toLowerCase()}{" "}
-                <Link to={`/assets/${spot.via.uid}`} className="text-indigo-700 hover:underline">{spot.via.key || spot.via.name}</Link>{" "}
+                <Link to={`/assets/${spot.via.uid}`} className="text-indigo-700 hover:underline">{spot.via.name || spot.via.key}</Link>{" "}
                 is, on the plan <span className="font-medium">{spot.plan.name}</span>{spot.level && <> ({spot.level.name})</>}.
               </p>
             )}
-            <FullPage open={seeing} title={`${spot.via ? `${spot.via.key || spot.via.name} — ` : ""}on the plan ${spot.plan.name}`}
+            <FullPage open={seeing} title={`${spot.via ? `${spot.via.name || spot.via.key} — ` : ""}on the plan ${spot.plan.name}`}
                       onClose={() => setSeeing(false)}>
               <HerePlan plan={spot.plan} x={spot.x} y={spot.y} uid={uid}
-                        label={spot.via ? `here, in ${spot.via.key || spot.via.name}` : "here"}
+                        label={spot.via ? `here, in ${spot.via.name || spot.via.key}` : "here"}
                         inside={spot.via ? [] : v.contents.filter((c) => c.plan_uid === spot.plan.uid).map((c) => c.uid)} />
             </FullPage>
             {!seeing && (
@@ -261,16 +261,24 @@ function PlacementEditor({ uid, current, start = null, onDone, onCancel }: {
   const placeIndoors = useQuery({ queryKey: ["asset-indoors", place?.uid], queryFn: () => indoorApi.indoors(place!.uid), enabled: !!place });
   // The plans of the place, and of the places it is in (a room's floor plan is usually the building's).
   const owners = place ? [place.uid, ...(placeIndoors.data?.in.map((c) => c.uid) ?? [])] : [];
-  const plans = useQuery({
+  const indoors = useQuery({
     queryKey: ["plans-of", owners.join(",")],
-    queryFn: async () => (await Promise.all(owners.map((o) => indoorApi.levels(o).catch(() => ({ plans: [] as FloorPlanView[] })))))
-      .flatMap((r) => r.plans),
+    queryFn: async () => {
+      const all = await Promise.all(owners.map((o) => indoorApi.levels(o)
+        .catch(() => ({ plans: [] as FloorPlanView[], levels: [] as PlaceLevel[] }))));
+      return { plans: all.flatMap((r) => r.plans), levels: all.flatMap((r) => r.levels ?? []) };
+    },
     enabled: owners.length > 0,
   });
+  const plans = { data: indoors.data?.plans };
   const plan = plans.data?.find((x) => x.uid === planUid) ?? null;
+  // The floor: the plan's own, else chosen here (a plan of the whole building holds every floor's rooms).
+  const [levelUid, setLevelUid] = useState<string | null>(current.placement?.level?.uid ?? null);
+  const floors = indoors.data?.levels ?? [];
   const tall = useTall("h-72");
   const save = useMutation({
     mutationFn: () => indoorApi.setIndoors(uid, { place_uid: place?.uid ?? null, plan_uid: planUid,
+                                                   level_uid: plan?.level?.uid ?? levelUid,
                                                    x: planUid && point ? point.x : null, y: planUid && point ? point.y : null }),
     onSuccess: onDone,
   });
@@ -298,6 +306,16 @@ function PlacementEditor({ uid, current, start = null, onDone, onCancel }: {
           </>
         )}
       </div>
+      {place && floors.length > 0 && !plan?.level && (
+        <div>
+          <p className="text-xs font-semibold uppercase text-slate-500">On the floor (optional)</p>
+          <select aria-label="Floor" value={levelUid ?? ""} onChange={(e) => setLevelUid(e.target.value || null)}
+                  className="mt-1 rounded border border-slate-300 px-2 py-1 text-xs">
+            <option value="">No floor said</option>
+            {floors.map((l) => <option key={l.uid} value={l.uid}>{l.name}</option>)}
+          </select>
+        </div>
+      )}
       {place && (
         <div>
           <p className="text-xs font-semibold uppercase text-slate-500">On a plan (optional)</p>

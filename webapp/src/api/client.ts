@@ -2642,7 +2642,7 @@ export const indoorApi = {
   mapPlans: (bbox: [number, number, number, number]) =>
     request<FloorPlanView[]>(`/v1/map/plans?bbox=${bbox.map((n) => n.toFixed(6)).join(",")}`),
   /** Records whose key, name, label, serial… contains this (to choose the place something is in). */
-  searchRecords: (q: string) => request<Asset[]>(`/v1/assets?q=${encodeURIComponent(q)}&sort=key&limit=20`),
+  searchRecords: (q: string) => request<Asset[]>(`/v1/assets?q=${encodeURIComponent(q)}&sort=key&limit=20&places=true`),
 };
 
 export const placesApi = {
