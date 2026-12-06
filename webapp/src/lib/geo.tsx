@@ -1,4 +1,5 @@
 import type { PathOptions } from "leaflet";
+import "./leafletFocus";
 import { useEffect } from "react";
 import { CircleMarker, Polygon, Polyline, useMap } from "react-leaflet";
 import type { GeoGeometry } from "../api/client";
