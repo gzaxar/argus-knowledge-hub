@@ -1,6 +1,7 @@
 import "leaflet/dist/leaflet.css";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { geoJSON, type LatLngBounds, type Map as LeafletMap } from "leaflet";
+import "../../lib/leafletFocus";
 import { useEffect, useMemo, useState } from "react";
 import { Circle, CircleMarker, MapContainer, Popup, TileLayer, useMapEvents } from "react-leaflet";
 import { GeoShape } from "../../lib/geo";
