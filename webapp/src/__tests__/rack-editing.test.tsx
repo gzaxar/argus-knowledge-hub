@@ -59,7 +59,7 @@ describe("editing a rack (what R_COR_08 showed)", () => {
 
   it("shows what stands on a shelf side by side, left to right, each opening on its own", async () => {
     await new Promise((r) => setTimeout(r, 0));                  // a drag just before holds clicks back for a tick
-    const unit = (uid: string, name: string) => ({ uid, kind: "device", start_u: null, height_u: 0, top_u: null, face: "front" as const,
+    const unit = (uid: string, name: string) => ({ uid, kind: "device" as const, start_u: null, height_u: 0, top_u: null, face: "front" as const,
       shelf_uid: "m1", label: null, note: null, source: "manual", evidence: null, since: "2026-11-14T10:00:00Z",
       asset: { uid: `a-${uid}`, key: null, name, type: "Vacuum Controller" } });
     const shelf = { ...view, mountings: [...view.mountings, unit("c1", "VPCON01"), unit("c2", "VPCON02")] };

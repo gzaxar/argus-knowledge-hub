@@ -104,3 +104,17 @@ describe("a room on its building's plan", () => {
     expect(location()).toBe("/racks/rk-2");
   });
 });
+
+describe("an area drawn on its building's plan (ELI-NP's CORRIDOR)", () => {
+  it("says its floors and plan are its building's, not that it has none yet", async () => {
+    vi.spyOn(placesApi, "location").mockResolvedValue({ uid: "cor", hidden: false, map_layer: "places" } as never);
+    vi.spyOn(indoorApi, "indoors").mockResolvedValue({ ...view, uid: "cor", spot: { ...view.spot!, via: null, path: [] } });
+    vi.spyOn(indoorApi, "levels").mockResolvedValue({ levels: [], plans: [] });
+    renderWith(<IndoorCard uid="cor" editable />);
+    const said = await screen.findByText(/None of its own\./);
+    expect(said).toHaveTextContent("It is on the plan Hub Building — ground floor (Ground floor)");
+    expect(screen.getByRole("link", { name: "3D" })).toHaveAttribute("href", "/plans/pl/3d");
+    expect(screen.getByText(/None of its own — its building's floors/)).toBeInTheDocument();
+    expect(screen.queryByText("None yet.")).toBeNull();
+  });
+});
