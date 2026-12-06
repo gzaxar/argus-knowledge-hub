@@ -125,13 +125,34 @@ export function RackFace({ view, face, selected, onSelect, onDrop, problems = []
                       ${onDrop ? "cursor-grab touch-none select-none" : "cursor-pointer"}`}
                     style={{ top: (units - (m.top_u as number)) * ROW + 1, height: m.height_u * ROW - 2,
                              right: 4 + sides.length * SIDE }}>
-              <span className="block truncate font-medium">{nameOf(m)}</span>
-              {m.height_u > 1 && (
-                <span className="block truncate text-[10px] opacity-70">
-                  {m.kind === "shelf" && on.length ? `carries ${on.map(nameOf).join(", ")}`
-                    : m.asset ? `${m.asset.type}${m.asset.key ? ` · ${m.asset.key}` : ""}` : spanOf(m)}
+              {on.length > 0 ? (
+                // A shelf shows what stands on it side by side, left to right, each in its own slot (as a rack
+                // drawing does: two half-width controllers on one shelf), each opening on its own.
+                <span className="flex h-full flex-col py-px">
+                  {m.height_u > 1 && <span className="block shrink-0 truncate text-[10px] font-medium opacity-80">{nameOf(m)}</span>}
+                  <span className="flex min-h-0 flex-1 gap-px" data-shelf-slots={m.uid}>
+                    {on.map((u) => (
+                      <span key={u.uid} role="button" tabIndex={0} data-on-shelf={u.uid}
+                            title={`${nameOf(u)} · on ${nameOf(m)}${u.asset?.key ? ` · ${u.asset.key}` : ""}`}
+                            onPointerDown={(e) => { if (!onDrop) e.stopPropagation(); }}
+                            onClick={(e) => { e.stopPropagation(); if (!suppressClick) onSelect?.(u); }}
+                            onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); onSelect?.(u); } }}
+                            className={`flex min-w-0 flex-1 flex-col justify-center overflow-hidden rounded-sm border px-1
+                              ${TONE.device} ${selected === u.uid ? "outline outline-2 outline-slate-900" : ""}`}>
+                        <span className="block truncate font-medium">{nameOf(u)}</span>
+                        {m.height_u > 2 && u.asset?.key && <span className="block truncate text-[10px] opacity-70">{u.asset.key}</span>}
+                      </span>
+                    ))}
+                  </span>
                 </span>
-              )}
+              ) : (<>
+                <span className="block truncate font-medium">{nameOf(m)}</span>
+                {m.height_u > 1 && (
+                  <span className="block truncate text-[10px] opacity-70">
+                    {m.asset ? `${m.asset.type}${m.asset.key ? ` · ${m.asset.key}` : ""}` : spanOf(m)}
+                  </span>
+                )}
+              </>)}
             </button>
           );
         })}

@@ -63,7 +63,7 @@ A block lands as it was held: taken by its middle, its middle goes where it is d
 one unit, and a drop where it already was changes nothing. The first unit and the height of a selected block are taken
 when typed (Enter or leaving the field), not at each key. A shelf or a reserved space has a label that can be changed
 there; what stands on a shelf is listed left to right in the order it was put there, and keeps that order when the
-shelf is moved.
+shelf is moved; a unit taken off and put back goes to the right end, which is how two are swapped.
 
 ## Bundles
 
