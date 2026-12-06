@@ -127,6 +127,13 @@ def test_a_shelf_moved_and_renamed_keeps_its_units_left_to_right(world):
         shelf = next(s for s in now if s.kind == "shelf")
         assert (shelf.start_u, shelf.label) == (start, "VPCON03 / VPCON04")
         assert [s.asset_uid for s in now if s.shelf_uid == shelf.uid] == [left, right]
+    # Taken off and put back on the shelf, a unit goes to its right end: the way to swap two.
+    out = racks.apply(db, db.get(Asset, rack), [{"op": "remove", "asset_uid": left}], "t")
+    db.commit()
+    out = racks.apply(db, db.get(Asset, rack), [{"op": "place", "asset_uid": left, "shelf_uid": shelf.uid}], "t")
+    assert out["ok"], out
+    db.commit()
+    assert [s.asset_uid for s in racks.current(db, rack) if s.shelf_uid == shelf.uid] == [right, left]
     db.close()
 
 

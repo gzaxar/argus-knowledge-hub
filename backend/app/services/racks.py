@@ -87,16 +87,11 @@ def _slot(row: RackMounting) -> Slot:
 def current(db: Session, rack_uid: str) -> list[Slot]:
     rows = list(db.scalars(select(RackMounting).where(RackMounting.rack_uid == rack_uid, RackMounting.state == "confirmed")
                            .order_by(RackMounting.start_u.desc().nullslast(), RackMounting.uid)))
-    # What stands on a shelf has no unit of its own: it keeps the order it was put there in (left to right, as the
-    # person placed it), not the order of its rows — moving the shelf writes them again and shuffled them.
+    # What stands on a shelf has no unit of its own: left to right in the order it was put there, not the order of
+    # its rows' uids. Moving the shelf writes them again in that order; a unit taken off and put back goes right.
     on_shelf = [r for r in rows if r.shelf_uid and r.asset_uid]
     if len(on_shelf) > 1:
-        from sqlalchemy import func
-        first = dict(db.execute(select(RackMounting.asset_uid, func.min(RackMounting.valid_from))
-                                .where(RackMounting.rack_uid == rack_uid,
-                                       RackMounting.asset_uid.in_([r.asset_uid for r in on_shelf]))
-                                .group_by(RackMounting.asset_uid)).all())
-        ordered = iter(sorted(on_shelf, key=lambda r: (first.get(r.asset_uid) or r.valid_from, r.uid)))
+        ordered = iter(sorted(on_shelf, key=lambda r: (r.valid_from, r.uid)))
         rows = [next(ordered) if (r.shelf_uid and r.asset_uid) else r for r in rows]
     return [_slot(r) for r in rows]
 
