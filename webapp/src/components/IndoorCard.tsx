@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { CircleMarker, MapContainer, TileLayer, Tooltip, useMapEvents } from "react-leaflet";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ApiError, MAP_TILES, indoorApi, placesApi, type ControlPoint, type FloorPlanView, type IndoorView, type PlaceLevel, type PlanLayersView, sitesApi, type PlacementEnding, type PlanOffer } from "../api/client";
+import { ApiError, MAP_TILES, indoorApi, placesApi, type ControlPoint, type FloorPlanView, type IndoorView, type PlanSpot, type PlaceLevel, type PlanLayersView, sitesApi, type PlacementEnding, type PlanOffer } from "../api/client";
 import type { Asset } from "../api/types";
 import { AffineImage } from "../lib/affineOverlay";
 import { FitTo, pointsOf, type LatLng } from "../lib/geo";
@@ -146,7 +146,7 @@ export function IndoorCard({ uid, editable }: { uid: string; editable: boolean }
 
       {isPlace && floors.data && (
         <FloorsAndPlans placeUid={uid} levels={floors.data.levels} plans={floors.data.plans} contents={v.contents}
-                        editable={editable} onChanged={refresh} />
+                        editable={editable} onChanged={refresh} within={spot} />
       )}
       {isPlace && editable && <SiteSharing uid={uid} />}
     </section>
@@ -346,10 +346,20 @@ function PlacementEditor({ uid, current, start = null, onDone, onCancel }: {
 }
 
 /** A place's floors and plans, and what is placed in it. */
-function FloorsAndPlans({ placeUid, levels, plans, contents, editable, onChanged }: {
+function FloorsAndPlans({ placeUid, levels, plans, contents, editable, onChanged, within }: {
   placeUid: string; levels: PlaceLevel[]; plans: FloorPlanView[]; contents: IndoorView["contents"]; editable: boolean;
   onChanged: () => void;
+  /** Where this place is itself drawn (an area on its building's plan): its floors and plan are that building's. */
+  within?: PlanSpot | null;
 }) {
+  // An area on a building's plan has no plan or floors of its own: say whose they are, not "None yet".
+  const theirs = within && (
+    <span data-within-plan>
+      {" "}It is on the plan <Link to={`/plans/${within.plan.uid}`} className="text-indigo-700 underline">{within.plan.name}</Link>
+      {within.level && <> ({within.level.name})</>}: what is placed in it is shown there
+      {" · "}<Link to={`/plans/${within.plan.uid}/3d`} className="text-indigo-700 underline">3D</Link>.
+    </span>
+  );
   const [form, setForm] = useState({ name: "", ordinal: "0", elevation: "", height: "" });
   const [upload, setUpload] = useState<{ file: File | null; name: string; level: string }>({ file: null, name: "", level: "" });
   const [open, setOpen] = useState<string | null>(null);
@@ -373,7 +383,7 @@ function FloorsAndPlans({ placeUid, levels, plans, contents, editable, onChanged
     <div className="space-y-4 border-t border-slate-100 pt-3 text-sm">
       <div>
         <p className="text-xs font-semibold uppercase text-slate-500">Floors</p>
-        {levels.length === 0 && <p className="text-xs text-slate-500">None yet.</p>}
+        {levels.length === 0 && <p className="text-xs text-slate-500">{within ? "None of its own — its building's floors." : "None yet."}</p>}
         <ul className="mt-1 space-y-0.5">
           {levels.map((l) => (
             <li key={l.uid} className="text-xs">
@@ -402,7 +412,7 @@ function FloorsAndPlans({ placeUid, levels, plans, contents, editable, onChanged
 
       <div>
         <p className="text-xs font-semibold uppercase text-slate-500">Floor plans</p>
-        {plans.length === 0 && <p className="text-xs text-slate-500">None yet.</p>}
+        {plans.length === 0 && <p className="text-xs text-slate-500">{within ? <>None of its own.{theirs}</> : "None yet."}</p>}
         <ul className="mt-1 space-y-1">
           {plans.map((pl) => (
             <li key={pl.uid} className="text-xs">
