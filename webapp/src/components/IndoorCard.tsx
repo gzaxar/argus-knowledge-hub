@@ -362,6 +362,7 @@ function FloorsAndPlans({ placeUid, levels, plans, contents, editable, onChanged
   );
   const [form, setForm] = useState({ name: "", ordinal: "0", elevation: "", height: "" });
   const [upload, setUpload] = useState<{ file: File | null; name: string; level: string }>({ file: null, name: "", level: "" });
+  const [fileField, setFileField] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
   const [placing, setPlacing] = useState<string | null>(null);
   // "Draw a plan": "new", or the plan whose drawing is being changed.
@@ -376,7 +377,8 @@ function FloorsAndPlans({ placeUid, levels, plans, contents, editable, onChanged
   const removeLevel = useMutation({ mutationFn: indoorApi.removeLevel, onSuccess: onChanged });
   const addPlan = useMutation({
     mutationFn: () => indoorApi.addPlan(placeUid, upload.file!, upload.name, upload.level || null),
-    onSuccess: () => { setUpload({ file: null, name: "", level: "" }); onChanged(); },
+    // The file field is emptied too: it kept the last file's name, as if it were still to be added.
+    onSuccess: () => { setUpload({ file: null, name: "", level: "" }); setFileField((n) => n + 1); onChanged(); },
   });
   const removePlan = useMutation({ mutationFn: indoorApi.removePlan, onSuccess: onChanged });
   return (
@@ -439,7 +441,7 @@ function FloorsAndPlans({ placeUid, levels, plans, contents, editable, onChanged
         </ul>
         {editable && (
           <form className="mt-2 flex flex-wrap items-center gap-1 text-xs" onSubmit={(e) => { e.preventDefault(); addPlan.mutate(); }}>
-            <input type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.tif,.tiff,.svg,.pdf,.dxf,.dwg"
+            <input key={fileField} type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.tif,.tiff,.svg,.pdf,.dxf,.dwg"
                    onChange={(e) => setUpload({ ...upload, file: e.target.files?.[0] ?? null })} />
             <input value={upload.name} onChange={(e) => setUpload({ ...upload, name: e.target.value })} placeholder="name"
                    className="w-32 rounded border border-slate-300 px-2 py-1" />

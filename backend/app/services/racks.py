@@ -383,7 +383,7 @@ def _work_out(db: Session, rack: Asset, ops: list[dict]) -> tuple[list[Slot], li
             name = unit.name if unit else (s.label or s.kind)
             drop(s)
             changes.append({"op": "remove", "mounting": s.uid, "asset_uid": s.asset_uid, "name": name,
-                            "before": where(s), "after": None, "text": f"{name}: taken out of {where(s)}"})
+                            "before": where(s), "after": None, "text": f"{name}: taken off a shelf" if s.shelf_uid else f"{name}: taken out of {where(s)}"})
         else:
             raise RackError(f"operation {i + 1}: {what or 'nothing'} is not place, shelf, reserve, update or remove")
     return slots, closed, changes

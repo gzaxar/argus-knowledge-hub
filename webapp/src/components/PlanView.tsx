@@ -56,10 +56,28 @@ export function span(lo: number, hi: number, size: number): [number, number] {
   return [start, start + want];
 }
 
+/** The picture where its pixels are. A plan opened in a full page grows after Leaflet measured it: the view moved but
+ *  the picture stayed where it was first drawn, so a click on the beam axis of ELI-NP's AB1 layout was taken ~90 px
+ *  lower (and a point saved there drawn below it). On every change of size, and after each move or zoom, the map
+ *  measures itself again and the picture is drawn again from its bounds, like the points and clicks are. */
+function KeepAligned() {
+  const map = useMap();
+  useEffect(() => {
+    const redraw = () => map.eachLayer((l) => { if (l instanceof L.ImageOverlay) (l as unknown as { _reset: () => void })._reset(); });
+    const resized = () => { map.invalidateSize({ pan: false }); redraw(); };
+    const seen = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resized);
+    seen?.observe(map.getContainer());
+    map.on("moveend zoomend viewreset", redraw);
+    return () => { seen?.disconnect(); map.off("moveend zoomend viewreset", redraw); };
+  }, [map]);
+  return null;
+}
+
 function Fit({ width, height, focus }: { width: number; height: number; focus?: { x: number; y: number }[] }) {
   const map = useMap();
   const key = (focus ?? []).map((p) => `${p.x},${p.y}`).join(";");
   useEffect(() => {
+    map.invalidateSize({ pan: false });                     // its size now, not the one it had when it was made
     if (focus && focus.length > 0) {
       // Around the records looked for, with room to see what is next to them: a plan full of labels is unreadable
       // at its whole size.
@@ -115,6 +133,7 @@ export function PlanView({ planUid, width, height, pins = [], lines = [], shapes
       {image.isError ? <p className="p-3 text-xs text-red-600">The plan could not be loaded.</p> : (
         <MapContainer crs={L.CRS.Simple} bounds={bounds} minZoom={-6} maxZoom={4} zoomSnap={0.25} className="h-full w-full"
                       attributionControl={false}>
+          <KeepAligned />
           <Fit width={width} height={height} focus={focus} />
           {image.data && <ImageOverlay url={image.data} bounds={bounds} />}
           {shapes.map((sh) => {
