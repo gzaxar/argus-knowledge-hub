@@ -19,6 +19,7 @@ from app.routers.ledger import actor_of
 from app.services import spatial
 from app.services.permissions import resolve_permission
 from app.services.visibility import asset_visible_in, live_assets_clause, visible_assets_clause
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/v1", tags=["locations"])
 
@@ -446,8 +447,9 @@ async def import_locations(file: UploadFile = File(...), dry_run: bool = Query(T
     overwritten — a different position goes to review. `dry_run` (the default) says what would happen."""
     try:
         rows = spatial.read_rows(file.filename or "locations.csv", await file.read())
-        result = spatial.import_locations(db, workspace_id, rows, source_name=file.filename or "upload",
-                                          actor=actor_of(identity), grants=grants, dry_run=dry_run)
+        result = await run_in_threadpool(spatial.import_locations, db, workspace_id, rows,
+                                         source_name=file.filename or "upload", actor=actor_of(identity),
+                                         grants=grants, dry_run=dry_run)
     except (spatial.SpatialError, ValueError) as e:
         db.rollback()
         raise HTTPException(status_code=422, detail={"error": str(e), "code": "location"})

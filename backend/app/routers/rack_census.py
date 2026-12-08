@@ -21,6 +21,7 @@ from app.auth import get_identity, require_permission
 from app.db import get_db
 from app.routers.ledger import actor_of
 from app.services import rack_census as census
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/v1/rack-census", tags=["rack census"])
 
@@ -107,8 +108,11 @@ async def photo(uid: str, role: str = Form(...), item: str = Form(""), file: Upl
     if len(content) > MAX_PHOTO:
         raise HTTPException(status_code=413, detail="That photo is larger than 20 MB.")
     try:
-        out = census.add_photo(db, workspace_id, actor_of(identity), uid, role, content, file.filename or "photo.jpg",
-                               file.content_type or "image/jpeg", item_id=item or None, hint=hint)
+        # A whole rack is read by the vision model for a minute or two: off the event loop, or the API answers no one
+        # meanwhile — not even its health check, and the pod was restarted under the reading (ED59's D03).
+        out = await run_in_threadpool(census.add_photo, db, workspace_id, actor_of(identity), uid, role, content,
+                                      file.filename or "photo.jpg", file.content_type or "image/jpeg",
+                                      item_id=item or None, hint=hint)
     except census.CensusError as e:
         db.rollback()
         _fail(e)
