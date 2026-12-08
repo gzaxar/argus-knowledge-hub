@@ -47,6 +47,13 @@ describe("shared view selector and main navigation", () => {
     expect(within(nav()).getByRole("link", { name: /Assets/ })).toHaveAttribute("href", "/map");
   });
 
+  it("on the map, Assets opens the list (it pointed at the map itself and pressing it did nothing)", () => {
+    localStorage.setItem(browseViewKey("browser", "assets"), "map");
+    renderWith(<SideNav items={areas(ALL, 0)} />, { path: "/map" });
+    expect(within(nav()).getByRole("link", { name: /Assets/ })).toHaveAttribute("href", "/assets/search");
+    expect(within(nav()).getByRole("link", { name: /^.?Map$/ })).toHaveAttribute("href", "/map");
+  });
+
   it("records a selected view and restores it after leaving the section", async () => {
     const r = renderWith(<><SideNav items={areas(ALL, 0)} /><DocumentViewSwitch current="list" /></>,
                          { path: "/documents" });
