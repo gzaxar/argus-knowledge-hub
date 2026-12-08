@@ -35,6 +35,14 @@ read, review the whole rack, save. Backend `app/services/rack_census.py`, API `/
    A "label" that only repeats the product printed on every panel is dropped, so the units are not all named alike.
    When the hint names units of different kinds ("and one switch"), each kind goes to the units whose front looks
    like it, never to a place chosen to make the count match; saying where ("a switch at the bottom") is surest.
+   **A rack ARGUS already fills.** The survey starts from what is mounted in it (`rack.mounted`, top down): listed
+   under "Its units" as *Already in ARGUS* and drawn in grey on the small rack — not "No unit yet". The model is told
+   those units (name, type, height, place, face) as a guide to their heights and order. Each unit seen is matched to
+   a recorded one (`seen.units[].in_argus`): the one at its place when its place is known, else, when the photo shows
+   as many units as are recorded on that face, the one in the same order. Taken, a matched unit is that record
+   (`link`), keeping its name, height and place from ARGUS, with what the photo says beside them as proposals; it is
+   never made again. Saving leaves a unit checked where it already is untouched ("stays at U1–U2 front"): no new
+   mounting row, only its photos; a unit not checked in the survey stays as it is.
 2. **Each unit.** Photograph it; photograph its label or nameplate apart when the front does not show it. What the
    vision model reads — type, name, manufacturer, model, the serial number of that very unit, its height and its
    lowest unit when they are written on it — comes back as **proposals**, each with where it was read (the quoted

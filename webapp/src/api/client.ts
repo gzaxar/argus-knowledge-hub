@@ -3695,10 +3695,17 @@ export interface CensusItem {
   duplicate_checked?: boolean;
   note?: string | null;
   seen_in?: { photo: string; index: number };
+  in_argus?: CensusRecord;
+}
+export interface CensusRecord { uid: string; key: string | null; name: string }
+export interface CensusMounted {
+  asset_uid: string; key: string | null; name: string; type: string | null; kind: string;
+  start_u: number | null; height_u: number; face: string; on_shelf: boolean;
 }
 export interface CensusSeenUnit {
   kind: string | null; type: string | null; manufacturer: string | null; model: string | null; label: string | null;
   height_u: number | null; gap_above_u: number; start_u: number | null; confidence: number | null; evidence: string | null;
+  in_argus?: CensusRecord | null;
 }
 export interface Census {
   uid: string; state: "open" | "applied" | "abandoned"; created_by: string; updated_at: string;
@@ -3712,6 +3719,7 @@ export interface Census {
     seen?: { photo: string; face: string; units: CensusSeenUnit[]; note?: string | null; taken: number[];
              hint?: string | null; evidence?: string | null };
     record: { uid: string; key: string | null; name: string; units: number } | null;
+    mounted?: CensusMounted[];
   };
   items: CensusItem[];
 }
