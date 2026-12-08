@@ -182,3 +182,66 @@ def test_a_unit_is_matched_to_a_product_model_of_the_shared_catalogue(site):
     finally:
         db.rollback()
         db.close()
+
+
+def test_a_rack_that_has_units_starts_from_them_and_the_photo_checks_them(site, monkeypatch):
+    """A survey of a rack ARGUS already fills shows its units, tells the model about them, and the units seen on the
+    photo are those records: taken where they are, they are checked, not made again, and saving leaves them alone."""
+    import uuid
+
+    from app.ledger import engine
+    from app.services import racks
+    w = site
+    db = SessionLocal()
+    try:
+        rack = Asset(uid=str(uuid.uuid4()), workspace_id=w["ws"], schema_uid=engine.ensure_type(db, w["ws"], "Rack").uid,
+                     key=f"D03-{w['t']}", name="D03", type="Rack", attributes={"rack_units": 42}, record_status="Active")
+        db.add(rack)
+        nodes = []
+        for n in (1, 2):
+            a = Asset(uid=str(uuid.uuid4()), workspace_id=w["ws"], schema_uid=engine.ensure_type(db, w["ws"], "Server").uid,
+                      key=f"CN-{n}-{w['t']}", name=f"Server CN {n}", type="Server", attributes={}, record_status="Active")
+            db.add(a)
+            nodes.append(a.uid)
+        db.flush()
+        assert racks.apply(db, rack, [{"op": "place", "asset_uid": nodes[0], "start_u": 3, "height_u": 2},
+                                      {"op": "place", "asset_uid": nodes[1], "start_u": 1, "height_u": 2}], "t")["ok"]
+        db.commit()
+        rack_uid = rack.uid
+    finally:
+        db.close()
+    prompts = []
+
+    def look(endpoint, image, mime, system, user, **_):
+        prompts.append(user)
+        return json.dumps({"units": [{"kind": "Server", "height_u": 1, "confidence": 0.6}] * 2}
+                          if system == census.UNITS_SYSTEM else {})
+    monkeypatch.setattr("app.services.llm.look", look)
+    uid = client.post("/v1/rack-census", headers=w["h"], json={"rack_uid": rack_uid}).json()["uid"]
+    s = client.get(f"/v1/rack-census/{uid}", headers=w["h"]).json()
+    assert [(m["name"], m["start_u"], m["height_u"]) for m in s["rack"]["mounted"]] == [
+        ("Server CN 1", 3, 2), ("Server CN 2", 1, 2)]                        # what is there, top down
+    r = photo(w, uid, "rack_front")["survey"]["rack"]
+    assert any("Server CN 1 (Server, 2 U, U3–U4, front)" in p for p in prompts)    # the model is told
+    assert [u["in_argus"]["name"] for u in r["seen"]["units"]] == ["Server CN 1", "Server CN 2"]
+    s = client.post(f"/v1/rack-census/{uid}/seen", headers=w["h"], json={"use": True}).json()
+    assert [(i["asset_uid"], i["decision"], i["values"]["start_u"]["value"], i["values"]["height_u"]["value"])
+            for i in s["items"]] == [(nodes[0], "link", 3, 2), (nodes[1], "link", 1, 2)]
+    assert s["items"][0]["proposals"]["height_u"]["value"] == 1                    # what the photo said, beside it
+    review = client.get(f"/v1/rack-census/{uid}/review", headers=w["h"]).json()
+    assert review["ok"] and review["new_records"] == 0, review
+    assert review["changes"] == ["Server CN 1: stays at U3–U4 front", "Server CN 2: stays at U1–U2 front"]
+    db = SessionLocal()
+    try:
+        before = {m.uid for m in db.query(RackMounting).filter(RackMounting.rack_uid == rack_uid,
+                                                               RackMounting.state == "confirmed")}
+    finally:
+        db.close()
+    assert client.post(f"/v1/rack-census/{uid}/apply", headers=w["h"]).status_code == 200
+    db = SessionLocal()
+    try:
+        after = {m.uid for m in db.query(RackMounting).filter(RackMounting.rack_uid == rack_uid,
+                                                              RackMounting.state == "confirmed")}
+        assert after == before                                                    # their mountings untouched
+    finally:
+        db.close()
