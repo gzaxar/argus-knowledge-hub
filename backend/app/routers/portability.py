@@ -41,6 +41,7 @@ imports_router = APIRouter(prefix="/v1/portability/imports", tags=["portability"
 config_router = APIRouter(prefix="/v1/portability", tags=["portability"])
 
 from app.portability import signing, ui_config  # noqa: E402
+from starlette.concurrency import run_in_threadpool
 
 
 def _person(identity) -> OidcIdentity:
@@ -749,7 +750,7 @@ async def upload(import_id: str, file: UploadFile = File(...), identity=Depends(
     imp = _import(db, import_id, identity)
     cfg = service.config()
     data = await file.read(cfg.limits.max_chunk_bytes * 8 + 1)
-    out = _guard(lambda: service.upload(db, imp, actor_of(identity), data, cfg))
+    out = await run_in_threadpool(_guard, lambda: service.upload(db, imp, actor_of(identity), data, cfg))
     return _commit(db, service.import_view(out))
 
 

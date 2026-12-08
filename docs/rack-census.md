@@ -24,6 +24,25 @@ read, review the whole rack, save. Backend `app/services/rack_census.py`, API `/
    record with them, named and sized from what was read on it where the person has not said. Every unit is still
    checked in the review, and its label can be photographed to read its serial number. The photo is kept as the
    evidence of each unit taken from it.
+   **What the person says about the photo** (`hint`, at most 1000 characters: "a rack with 11 network switches")
+   goes to the model with it, for the units and for the rack's own reading — a guide to what to look for, never a
+   reason to list a unit not seen; a different count is said in the rack's evidence. It is kept with what was seen
+   (`seen.hint`) and shown beside it. **New asset** hands a rack photo and its description to a new survey (when
+   the description speaks of a rack, or the photo is read as one): the survey reads it as the rack's front at once.
+   Naming the product helps most: "11 Libera Brilliance Single Pass" makes ten switches-by-their-ports into ten
+   Instrumentation Technologies Libera Brilliance Single Pass, each matched to the product model of the shared
+   catalogue (a global product model is found from every workspace; among several, the one named exactly as read).
+   A "label" that only repeats the product printed on every panel is dropped, so the units are not all named alike.
+   When the hint names units of different kinds ("and one switch"), each kind goes to the units whose front looks
+   like it, never to a place chosen to make the count match; saying where ("a switch at the bottom") is surest.
+   **A rack ARGUS already fills.** The survey starts from what is mounted in it (`rack.mounted`, top down): listed
+   under "Its units" as *Already in ARGUS* and drawn in grey on the small rack — not "No unit yet". The model is told
+   those units (name, type, height, place, face) as a guide to their heights and order. Each unit seen is matched to
+   a recorded one (`seen.units[].in_argus`): the one at its place when its place is known, else, when the photo shows
+   as many units as are recorded on that face, the one in the same order. Taken, a matched unit is that record
+   (`link`), keeping its name, height and place from ARGUS, with what the photo says beside them as proposals; it is
+   never made again. Saving leaves a unit checked where it already is untouched ("stays at U1–U2 front"): no new
+   mounting row, only its photos; a unit not checked in the survey stays as it is.
 2. **Each unit.** Photograph it; photograph its label or nameplate apart when the front does not show it. What the
    vision model reads — type, name, manufacturer, model, the serial number of that very unit, its height and its
    lowest unit when they are written on it — comes back as **proposals**, each with where it was read (the quoted
@@ -55,7 +74,7 @@ finds anything.
 | `POST /v1/rack-census` `{rack_uid?, place_uid?}` | start |
 | `GET /v1/rack-census` | the open surveys |
 | `GET`, `DELETE /v1/rack-census/{uid}` | read; leave it |
-| `POST /{uid}/photos` multipart `role` (rack_front, rack_rear, device, label), `item`, `file` | a photo and its reading |
+| `POST /{uid}/photos` multipart `role` (rack_front, rack_rear, device, label), `item`, `file`, `hint` | a photo and its reading, guided by what the person said |
 | `POST /{uid}/seen` `{units?, top_u?, use, rack}` | the units seen on the photo of the whole rack, into the survey |
 | `PUT /{uid}/rack` `{existing}` or `{values: {name, key, units, place_uid, plan_uid, x, y, position_confirmed}}` | which rack |
 | `PUT /{uid}/items/{item}` `{values, decision, asset_uid, duplicate_checked}` | a unit's values and record |

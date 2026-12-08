@@ -57,6 +57,10 @@ def test_a_unit_takes_its_units_and_the_model_suggests_the_height(world):
     assert (m["start_u"], m["height_u"], m["top_u"], m["face"]) == (3, 2, 4, "front")
     assert view["used_units"] == {"front": 2, "rear": 0}
     assert view["free"]["front"] == [{"from_u": 1, "to_u": 2, "units": 2}, {"from_u": 5, "to_u": 12, "units": 8}]
+    # Mounted, it is located in the rack: one answer to "where is it".
+    db = SessionLocal()
+    assert db.get(Asset, w["server"]).attributes.get("argus_location") == w["rack"]
+    db.close()
     # The suggestion is only that: the person mounting it says 3.
     r = go(w, [{"op": "place", "asset_uid": w["server"], "start_u": 3, "height_u": 3}])
     assert r.json()["elevation"]["mountings"][0]["top_u"] == 5
@@ -164,3 +168,15 @@ def test_racks_travel_in_a_workspace_bundle(world, tmp_path):
         assert all(db.get(Asset, uid).workspace_id == copy for uid in racks_copy)
     finally:
         db.close()
+
+
+def test_a_record_about_equipment_is_not_offered_to_mount(world):
+    """Searching what to mount finds the server, not the address record registered for it (or a certificate)."""
+    w = world
+    db = SessionLocal()
+    db.add(Asset(uid=f"addr-{w['ws']}", workspace_id=w["ws"], schema_uid=engine.ensure_type(db, w["ws"], "Address Record").uid,
+                 key=f"AR-{w['ws']}", name="Server one · 10.0.0.1", type="Address Record", attributes={}))
+    db.commit()
+    db.close()
+    found = client.get("/v1/racks/candidates", headers=w["headers"], params={"q": "Server one"}).json()
+    assert [f["uid"] for f in found] == [w["server"]]

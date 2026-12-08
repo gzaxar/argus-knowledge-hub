@@ -24,6 +24,16 @@ function firstFree(view: RackElevationView, height: number, face: Face): number 
   return undefined;
 }
 
+/** A field kept as typed and given only when done (Enter or leaving it): a block's first unit took every keystroke as
+ * a move, so typing 11 on a block at U15 moved it to U1 and then to U151, and closed the card on the first digit. */
+export function Typed({ value, onDone, ...rest }: { value: string; onDone: (v: string) => void }
+  & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
+  const [v, setV] = useState(value);
+  const done = () => { if (v !== value) onDone(v); };
+  return <input {...rest} value={v} onChange={(e) => setV(e.target.value)} onBlur={done}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); done(); } }} />;
+}
+
 export default function RackEditor() {
   const { uid } = useParams<{ uid: string }>();
   const queryClient = useQueryClient();
@@ -58,6 +68,15 @@ export default function RackEditor() {
     },
   });
 
+  const locate = useMutation({
+    mutationFn: () => racksApi.locate(uid!),
+    onSuccess: (r) => {
+      queryClient.invalidateQueries({ queryKey: ["rack", uid] });
+      queryClient.invalidateQueries({ queryKey: ["relations"] });
+      notify(`${r.located} unit${r.located === 1 ? "" : "s"} now in this rack.${r.notes.length ? `\n${r.notes.join("\n")}` : ""}`, "info");
+    },
+  });
+
   if (stored.isError) return <p className="text-sm text-rose-700">{problemText(stored.error)}</p>;
   if (!stored.data) return <p className="text-sm text-slate-500">Loading…</p>;
   const staged = ops.length > 0 && preview.data ? preview.data : null;
@@ -81,8 +100,9 @@ export default function RackEditor() {
     return [...rest, op];
   });
 
-  const move = (m: RackMountingView, to: { start_u?: number; height_u?: number; face?: Face }) => {
-    const next = { start_u: to.start_u ?? m.start_u ?? 1, height_u: to.height_u ?? m.height_u, face: to.face ?? m.face };
+  const move = (m: RackMountingView, to: { start_u?: number; height_u?: number; face?: Face; label?: string }) => {
+    const next = { start_u: to.start_u ?? m.start_u ?? 1, height_u: to.height_u ?? m.height_u, face: to.face ?? m.face,
+                   ...(to.label !== undefined && !m.asset ? { label: to.label } : {}) };
     if (m.asset) {
       stage({ op: "place", asset_uid: m.asset.uid, kind: m.kind === "zero_u" ? "zero_u" : "device", ...next });
     } else {
@@ -171,18 +191,37 @@ export default function RackEditor() {
               )}
               {sel.top_u != null && (
                 <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
-                  <label>First unit<input type="number" min={1} max={view.rack.units} value={sel.start_u ?? 1} className={input}
-                                          onChange={(e) => move(sel, { start_u: Number(e.target.value) || 1 })} /></label>
-                  <label>Height (U)<input type="number" min={1} max={view.rack.units} value={sel.height_u} className={input}
-                                          onChange={(e) => move(sel, { height_u: Number(e.target.value) || 1 })} /></label>
+                  <label>First unit<Typed key={`s${sel.uid}`} type="number" min={1} max={view.rack.units} value={String(sel.start_u ?? 1)}
+                                          className={input} onDone={(v) => move(sel, { start_u: Number(v) || 1 })} /></label>
+                  <label>Height (U)<Typed key={`h${sel.uid}`} type="number" min={1} max={view.rack.units} value={String(sel.height_u)}
+                                          className={input} onDone={(v) => move(sel, { height_u: Number(v) || 1 })} /></label>
                   <label>Side<select value={sel.face} className={input} onChange={(e) => move(sel, { face: e.target.value as Face })}>
                     <option value="front">front</option><option value="rear">rear</option><option value="both">both</option>
                   </select></label>
                 </div>
               )}
+              {!sel.asset && sel.kind !== "zero_u" && (
+                <label className="mt-2 block text-xs">{sel.kind === "shelf" ? "Shelf label" : "Label"}
+                  <Typed key={`l${sel.uid}`} value={sel.label ?? ""} className={input}
+                         onDone={(v) => move(sel, { label: v.trim() })} /></label>
+              )}
               {sel.evidence && <p className="mt-2 text-xs text-slate-500">Read from a photograph: {JSON.stringify(sel.evidence)}</p>}
               <button type="button" onClick={() => takeOut(sel)} className="mt-3 rounded border border-red-200 px-2 py-1 text-xs text-red-600 hover:bg-red-50">
                 Take it out of the rack
+              </button>
+            </Card>
+          )}
+
+          {(stored.data.not_located ?? []).length > 0 && (
+            <Card title="Mounted here, located elsewhere">
+              <p className="text-xs text-slate-500">
+                {stored.data.not_located!.length} unit{stored.data.not_located!.length === 1 ? " is" : "s are"} mounted in this
+                rack but {stored.data.not_located!.length === 1 ? "does" : "do"} not say so in Located in (mounted by an import,
+                or moved by hand): its room, its floor plan and the map do not show {stored.data.not_located!.length === 1 ? "it" : "them"} here.
+              </p>
+              <button type="button" disabled={locate.isPending} onClick={() => locate.mutate()}
+                      className="mt-2 rounded bg-slate-900 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50">
+                {locate.isPending ? "Locating…" : "Locate them in this rack"}
               </button>
             </Card>
           )}

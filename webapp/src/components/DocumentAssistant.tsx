@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { ApiError, aiApi } from "../api/client";
 import { useCurrentWorkspaceId } from "../api/useCurrentWorkspaceId";
 import type { MentionedObject, ReviewFinding } from "../api/types";
+import { AiWorking } from "./AiOrb";
 
 const SEVERITY: Record<string, string> = {
   high: "border-red-200 bg-red-50 text-red-800",
@@ -148,6 +149,7 @@ export function DocumentAssistant({
             : "A published revision is read-only — a review changes nothing."}
         </span>
       </div>
+      <AiWorking active={review.isPending} state="reading" label="Reviewing the document" className="mt-2" />
 
       {error && (
         <p className="mt-2 rounded border border-red-200 bg-red-50 px-2 py-1 text-xs text-red-700">

@@ -33,6 +33,23 @@ describe("the 3D view's geometry", () => {
     expect(srv[2]).toBeLessThan(5);
   });
 
+  it("anchors a room drawn on the plan at its middle, and a drawn room with no record not at all", () => {
+    const at = anchors({ ...v, drawn_rooms: [
+      { uid: "room", key: "R", name: "Server room", type: "Room", layer: "places", points: [[20, 20], [140, 20], [140, 100], [20, 100]] },
+      { uid: null, key: null, name: "UPS room", type: "Room", layer: "places", points: [[200, 20], [260, 20], [260, 80], [200, 80]] },
+    ] } as PlanSceneView);
+    expect(at.get("room")![0]).toBeCloseTo(8);
+    expect(at.get("room")![2]).toBeCloseTo(6);
+    expect([...at.keys()]).not.toContain(null);
+  });
+
+  it("raises a record placed on an upper floor, and the units of its rack with it", () => {
+    const up = { ...v, items: v.items.map((i) => (i.uid === "rk" ? { ...i, floor_m: 4 } : i)) } as PlanSceneView;
+    const at = anchors(up);
+    expect(at.get("rk")![1]).toBeCloseTo(anchors(v).get("rk")![1] + 4);
+    expect(at.get("srv")![1]).toBeCloseTo(anchors(v).get("srv")![1] + 4);
+  });
+
   it("draws an arc between the ends, higher when they are farther apart", () => {
     const near = arc([0, 1, 0], [1, 1, 0]);
     const far = arc([0, 1, 0], [20, 1, 0]);

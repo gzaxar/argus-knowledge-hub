@@ -63,9 +63,10 @@ REFERENCE_ONLY = ("identities",)              # never updated, never compared as
 # A divergent row here may be resolved as part of the import instead of only ever blocking it: pure
 # vocabulary, no access control or ledger history riding on it (unlike, say, roles or group members,
 # where letting an archive silently overwrite a local decision would be a real privilege question, or
-# assets/tickets/documents, which go through the fact ledger, not a plain column overwrite). "types"
-# is catalogue too but already has its own admission flow (catalogue_conflicts), not this one.
-CATALOGUE_RESOLVABLE = ("icons", "equipment_classes", "equipment_class_reviews", "workspace_packages")
+# assets/tickets/documents, which go through the fact ledger, not a plain column overwrite). A type is
+# decided the same way — keep the definition here, or take the archive's — with what differs shown attribute
+# by attribute: there is nowhere else to make that call before the import runs again.
+CATALOGUE_RESOLVABLE = ("icons", "equipment_classes", "equipment_class_reviews", "workspace_packages", "types")
 EVENT_TABLES = (ClaimEvent, RevisionEvent, Decision, StatusEvent, IdentityEvent, RecordEvent, ConflictEvent)
 
 
@@ -124,11 +125,54 @@ _MODELS = {m.class_.__table__.name: m.class_ for m in Base.registry.mappers if h
 
 
 def archive_rows(plan: Plan, fam: Family) -> Iterator[tuple[str, str, dict]]:
-    """The archive's rows of a family — for a selective import, only those of the chosen workspaces."""
+    """The archive's rows of a family — for a selective import, only those of the chosen workspaces. A document
+    whose code another document holds here comes with the code it is given here (`document_codes`): loaded,
+    staged, promoted and reconciled as such."""
     for c in plan.manifest["families"][fam.name]["chunks"]:
-        for key, row in chunks.read_chunk(plan.checkpoint / c["file"], fam.name):
+        for key, row in chunk_rows(plan, fam, c["file"]):
             if plan.selected is None or _kept(plan, fam, row):
                 yield c["file"], key, row
+
+
+def chunk_rows(plan: Plan, fam: Family, file: str) -> Iterator[tuple[str, dict]]:
+    """One chunk's rows as this import takes them: a document under the code it is given here (document_codes).
+    Every reader that loads or compares rows goes through here — dry run, load, staging and promotion alike."""
+    renamed = (plan.decisions.get("document_codes") or {}) if fam.name == "documents" else {}
+    for key, row in chunks.read_chunk(plan.checkpoint / file, fam.name):
+        if renamed and row.get("uid") in renamed:
+            row = {**row, "code": renamed[row["uid"]]}
+        yield key, row
+
+
+def document_codes(db: Session, plan: Plan) -> dict:
+    """Document codes are unique in the whole installation, and every installation numbers its procedures from
+    PROC-0001: an archive's document whose code a different document holds here is given the code with its
+    workspace's id (PROC-0001-eli), as a demo's are — its uid, revisions and links unchanged. Read against the
+    active database (staging holds only what the archive touches); the same codes are then used everywhere."""
+    from app.models.document import Document
+    if "documents" not in plan.manifest["families"]:
+        return {}
+    out: dict = {}
+    taken: set = set()
+    for c in plan.manifest["families"]["documents"]["chunks"]:
+        for _, row in chunks.read_chunk(plan.checkpoint / c["file"], "documents"):
+            if plan.selected is not None and not _kept(plan, BY_NAME["documents"], row):
+                continue
+            uid, code = row.get("uid"), row.get("code")
+            if not code:
+                continue
+            holder = db.scalar(select(Document.uid).where(Document.code == code))
+            if holder is None or holder == uid:
+                continue
+            base, n = f"{code}-{plan.map_ws(row.get('workspace_id'))}", 1
+            new = base
+            while new in taken or db.scalar(select(Document.uid).where(Document.code == new,
+                                                                     Document.uid != uid)) is not None:
+                n += 1
+                new = f"{base}-{n}"
+            taken.add(new)
+            out[uid] = new
+    return out
 
 
 def _index(plan: Plan) -> dict:
@@ -332,7 +376,9 @@ PROJECTIONS_ACCEPT = "accept_rebuilt"
 
 RECONCILE_IGNORES = {"relations": {"created_at"}, "policies": {"activated_at"},
                      # the same package at the same version, recorded here at another moment or by another person
-                     "workspace_packages": {"installed_at", "installed_by"}}
+                     "workspace_packages": {"installed_at", "installed_by"},
+                     # a type saved again here with the same definition (a package re-applied, a migration)
+                     "types": {"updated_at"}}
 
 
 def _normalize_legacy_multi(attrs: object) -> object:
@@ -462,13 +508,21 @@ def dry_run(db: Session, plan: Plan) -> dict:
                 if resolution in ("keep_local", "use_archive"):
                     counts[fam.name][f"resolved_{resolution}"] += 1
                     continue
-                fields = _differs(row, form)[:20]
-                item = {"family": fam.name, "key": key, "reason": "same key, different content, not from this chain",
-                        "resolvable": True, "fields": fields,
-                        "local": {f: form.get(f) for f in fields}, "archive": {f: row.get(f) for f in fields}}
+                if fam.name == "types":
+                    here_v, there_v = _type_differences(form, row)
+                    fields = list(here_v)[:20]
+                    item = {"family": fam.name, "key": key, "name": row.get("name"),
+                            "reason": "same key, different definition, not from this chain", "resolvable": True,
+                            "fields": fields, "local": {f: here_v[f] for f in fields},
+                            "archive": {f: there_v[f] for f in fields}}
+                else:
+                    fields = _differs(row, form)[:20]
+                    item = {"family": fam.name, "key": key, "reason": "same key, different content, not from this chain",
+                            "resolvable": True, "fields": fields,
+                            "local": {f: form.get(f) for f in fields}, "archive": {f: row.get(f) for f in fields}}
             else:
                 item = {"family": fam.name, "key": key, "reason": "same key, different content, not from this chain"}
-            (catalogue if fam.name == "types" else blocking).append(item)
+            (catalogue if fam.name == "types" and not item.get("resolvable") else blocking).append(item)
     unresolved = refs if (plan.decisions.get("unresolved_references") or "block") == "block" else []
     governance = [f for f in GOVERNANCE if f in plan.manifest["families"] and f not in [x.name for x in plan.families()]]
     workspaces = []
@@ -681,7 +735,7 @@ def _local_key(fam: Family, obj) -> str:
 
 
 def _load_chunk(db: Session, plan: Plan, fam: Family, chunk: dict, pending: dict, report: dict) -> None:
-    for key, row in chunks.read_chunk(plan.checkpoint / chunk["file"], fam.name):
+    for key, row in chunk_rows(plan, fam, chunk["file"]):
         if plan.selected is not None and not _kept(plan, fam, row):
             continue
         local, rm = find_local(db, plan, fam, key, row)
@@ -846,7 +900,11 @@ def rebuild(db: Session, plan: Plan) -> dict:
     before = {m.__tablename__: db.scalar(select(func.count()).select_from(m)) for m in EVENT_TABLES}
     with writing(db):
         adopted = _adopt_unbacked_relations(db, plan)
-        refs = {db.get(IdentityEvent, int(rm.local_key)).source_ref for rm in _imported(db, plan, "identity_events")}
+        # Every identity event this origin's imports brought — those still here. Staging holds only what the archive
+        # touches (staging.seed): an earlier import's events about records outside it are not there, and their
+        # bindings, replayed from unchanged events, are what they already are.
+        events = (db.get(IdentityEvent, int(rm.local_key)) for rm in _imported(db, plan, "identity_events"))
+        refs = {ev.source_ref for ev in events if ev is not None}
         for ref in sorted(refs):
             state = None
             for ev in db.scalars(select(IdentityEvent).where(IdentityEvent.source_ref == ref).order_by(IdentityEvent.seq)):
@@ -986,7 +1044,7 @@ def reconcile(db: Session, plan: Plan, deferred: Optional[list] = None) -> dict:
         rows = 0
         for c in plan.manifest["families"][fam.name]["chunks"]:
             ch = hashlib.sha256()
-            for key, row in chunks.read_chunk(plan.checkpoint / c["file"], fam.name):
+            for key, row in chunk_rows(plan, fam, c["file"]):
                 seen += 1
                 if seen % 200 == 0:
                     jobs.report(f"reconciling {fam.name}", seen, total)
@@ -1052,6 +1110,49 @@ def _normal(row: dict) -> dict:
     if isinstance(row.get("attributes"), dict):
         return {**row, "attributes": _normalize_legacy_multi(row["attributes"])}
     return row
+
+
+def _type_differences(here: dict, archive: dict) -> tuple[dict, dict]:
+    """What differs between two definitions of a type, as a person reads it: each attribute by its key (only
+    here, only in the archive, or which of its properties differ), then the type's own fields."""
+    def text(v) -> str:
+        return v if isinstance(v, str) else json.dumps(v, sort_keys=True, default=str)[:160]
+    h_out, a_out = {}, {}
+    ha = {a.get("key") or a.get("name"): a for a in (here.get("attributes") or []) if isinstance(a, dict)}
+    aa = {a.get("key") or a.get("name"): a for a in (archive.get("attributes") or []) if isinstance(a, dict)}
+    for k in sorted(set(ha) | set(aa), key=str):
+        x, y = ha.get(k), aa.get(k)
+        if x == y:
+            continue
+        label = f"attribute {k}"
+        if x is None or y is None:
+            h_out[label], a_out[label] = ("—" if x is None else "present"), ("—" if y is None else "present")
+            continue
+        for prop in sorted(set(x) | set(y)):
+            if x.get(prop) == y.get(prop):
+                continue
+            xs, ys = x.get(prop), y.get(prop)
+            if prop == "options" and isinstance(xs, list) and isinstance(ys, list):
+                # A list of choices: only the ones each side has and the other has not.
+                def ids(opts):
+                    return {(o.get("id") if isinstance(o, dict) else o): (o.get("value") if isinstance(o, dict) else o)
+                            for o in opts}
+                xi, yi = ids(xs), ids(ys)
+                only_x = [str(v) for k, v in xi.items() if k not in yi]
+                only_y = [str(v) for k, v in yi.items() if k not in xi]
+                changed = [str(k) for k in xi if k in yi and xi[k] != yi[k]]
+                h_out[f"{label}: options"] = ("also " + ", ".join(only_x) if only_x else "—") + \
+                    (f"; worded differently: {', '.join(changed)}" if changed else "")
+                a_out[f"{label}: options"] = ("also " + ", ".join(only_y) if only_y else "—") + \
+                    (f"; worded differently: {', '.join(changed)}" if changed else "")
+                if not (only_x or only_y or changed):
+                    h_out[f"{label}: options"], a_out[f"{label}: options"] = "another order", "another order"
+                continue
+            h_out[f"{label}: {prop}"], a_out[f"{label}: {prop}"] = text(xs), text(ys)
+    for f in sorted((set(here) | set(archive)) - {"attributes", "updated_at", "created_at"}):
+        if here.get(f) != archive.get(f):
+            h_out[f], a_out[f] = text(here.get(f)), text(archive.get(f))
+    return h_out, a_out
 
 
 def _differs(expected: dict, got: dict) -> list[str]:

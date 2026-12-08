@@ -228,7 +228,9 @@ def test_start_here_follows_a_new_workspace_until_it_is_set_up():
         db.commit()
         everything = hub.Access(True, True, True)
         start = hub.start_here(db, ws, everything)
-        assert [s["key"] for s in start["steps"]] == ["places", "equipment", "people", "document", "ticket"]
+        assert [s["key"] for s in start["steps"]] == ["places", "equipment", "people", "document", "ticket", "service"]
+        service = start["steps"][-1]
+        assert service["optional"] and service["site_id"] is None and service["count"] == 0   # at no site yet
         assert not start["done"] and not any(s["done"] for s in start["steps"])
         assert start["steps"][0]["type_uid"] == f"{ws}:argus-object:building"
 
@@ -246,7 +248,7 @@ def test_start_here_follows_a_new_workspace_until_it_is_set_up():
         db.add(Document(uid=f"{ws}-doc", code=f"{ws}-D1", title="Procedure", workspace_id=ws))
         db.add(Issue(uid=f"{ws}-tck", workspace_id=ws, title="Leak", state="new"))
         db.commit()
-        assert hub.start_here(db, ws, everything)["done"]
+        assert hub.start_here(db, ws, everything)["done"], "offering a service is not needed to be set up"
         assert [s["key"] for s in hub.start_here(db, ws, hub.Access(True, False, False))["steps"]] == \
             ["places", "equipment", "people"], "only the steps of what the caller may read"
     finally:

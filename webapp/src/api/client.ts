@@ -276,6 +276,8 @@ function authHeaders(session: { token: string; workspaceId?: string }): HeadersI
 
 export const schemasApi = {
   list: () => request<AppSchema[]>("/v1/schemas"),
+  /** The checks a field may be given (MAC, IP address, web address…). */
+  attributeChecks: () => request<{ id: string; checks: string; normalizes: boolean }[]>("/v1/schemas/attribute-checks"),
   get: (uid: string) => request<AppSchema>(`/v1/schemas/${uid}`),
   create: (input: SchemaInput) =>
     request<AppSchema>("/v1/schemas", { method: "POST", body: json(input) }),
@@ -2640,7 +2642,7 @@ export const indoorApi = {
   mapPlans: (bbox: [number, number, number, number]) =>
     request<FloorPlanView[]>(`/v1/map/plans?bbox=${bbox.map((n) => n.toFixed(6)).join(",")}`),
   /** Records whose key, name, label, serial… contains this (to choose the place something is in). */
-  searchRecords: (q: string) => request<Asset[]>(`/v1/assets?q=${encodeURIComponent(q)}&sort=key&limit=20`),
+  searchRecords: (q: string) => request<Asset[]>(`/v1/assets?q=${encodeURIComponent(q)}&sort=key&limit=20&places=true`),
 };
 
 export const placesApi = {
@@ -2689,6 +2691,8 @@ export interface LocationImport {
 /** The map's background: OpenStreetMap unless the installation names its own tile server. */
 export const MAP_TILES = {
   url: import.meta.env.VITE_MAP_TILES_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  /** The deepest zoom the tile server draws (OpenStreetMap's is 19): closer, its tiles are enlarged, not left grey. */
+  maxNativeZoom: Number(import.meta.env.VITE_MAP_TILES_MAX_ZOOM) || 19,
   attribution: import.meta.env.VITE_MAP_TILES_ATTRIBUTION ||
     '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
 };
@@ -3541,6 +3545,8 @@ export interface RackElevationView {
   plan?: { uid: string; name: string } | null;
   /** Units said to be in the rack that have no position in it yet. */
   unplaced?: RackCandidate[];
+  /** Units mounted here whose Located in does not say this rack. */
+  not_located?: string[];
 }
 export interface RackOp {
   op: "place" | "shelf" | "reserve" | "update" | "remove";
@@ -3578,6 +3584,9 @@ export const racksApi = {
   apply: (uid: string, operations: RackOp[]) =>
     request<RackChangeResult>(`/v1/racks/${encodeURIComponent(uid)}/apply`, { method: "POST", body: json({ operations }) }),
   candidates: (q: string) => request<RackCandidate[]>(`/v1/racks/candidates?q=${encodeURIComponent(q)}`),
+  /** Every unit mounted here gets this rack as its Located in. */
+  locate: (uid: string) => request<{ located: number; notes: string[]; elevation: RackElevationView }>(
+    `/v1/racks/${encodeURIComponent(uid)}/locate`, { method: "POST" }),
   /** Where a unit is mounted now; null when it is in no rack. */
   of: (assetUid: string) =>
     request<{ mounting_uid: string; rack: { uid: string; key: string | null; name: string }; kind: string;
@@ -3590,6 +3599,8 @@ export type PlanLayerId = "places" | "beamline" | "racks" | "fixed" | "devices" 
 export interface PlanLayerItem {
   uid: string; key: string | null; name: string; type: string; x: number; y: number; layer: PlanLayerId;
   tickets: number; activities: number;
+  /** How high its floor stands above the plan's ground, in metres (0: the ground floor, or no floor said). */
+  floor_m?: number;
   /** A rack: one point, however many units it holds. */
   rack?: { holds: number; mounted: boolean };
 }
@@ -3646,6 +3657,8 @@ export interface PlanSceneView extends PlanLayersView {
   scale_known: boolean;
   units: PlanSceneUnit[];
   relations: { from: string; to: string; type: string }[];
+  /** On a plan ARGUS drew, its rooms, as walls; `uid` is the room record a room stands for, if any. */
+  drawn_rooms?: (Omit<PlanShape, "uid"> & { uid: string | null })[];
 }
 
 /** A change an assistant proposed through MCP, waiting for a person (docs/mcp-proposals.md). */
@@ -3682,10 +3695,17 @@ export interface CensusItem {
   duplicate_checked?: boolean;
   note?: string | null;
   seen_in?: { photo: string; index: number };
+  in_argus?: CensusRecord;
+}
+export interface CensusRecord { uid: string; key: string | null; name: string }
+export interface CensusMounted {
+  asset_uid: string; key: string | null; name: string; type: string | null; kind: string;
+  start_u: number | null; height_u: number; face: string; on_shelf: boolean;
 }
 export interface CensusSeenUnit {
   kind: string | null; type: string | null; manufacturer: string | null; model: string | null; label: string | null;
   height_u: number | null; gap_above_u: number; start_u: number | null; confidence: number | null; evidence: string | null;
+  in_argus?: CensusRecord | null;
 }
 export interface Census {
   uid: string; state: "open" | "applied" | "abandoned"; created_by: string; updated_at: string;
@@ -3696,8 +3716,10 @@ export interface Census {
     values: Record<string, unknown>;
     candidates: { uid: string; key: string | null; name: string; why: string }[];
     note?: string | null;
-    seen?: { photo: string; face: string; units: CensusSeenUnit[]; note?: string | null; taken: number[] };
+    seen?: { photo: string; face: string; units: CensusSeenUnit[]; note?: string | null; taken: number[];
+             hint?: string | null; evidence?: string | null };
     record: { uid: string; key: string | null; name: string; units: number } | null;
+    mounted?: CensusMounted[];
   };
   items: CensusItem[];
 }
@@ -3720,9 +3742,10 @@ export const censusApi = {
     "/v1/rack-census"),
   get: (uid: string) => request<Census>(census(uid)),
   abandon: (uid: string) => request<Census>(census(uid), { method: "DELETE" }),
-  photo: (uid: string, role: "rack_front" | "rack_rear" | "device" | "label", file: File, item?: string) =>
+  /** `hint`: what the person says about the photo ("a rack with 11 switches"), a guide to its reading. */
+  photo: (uid: string, role: "rack_front" | "rack_rear" | "device" | "label", file: File, item?: string, hint?: string) =>
     upload<{ photo: string; item?: string; reading: { note?: string | null }; survey: Census }>(
-      census(uid, "/photos"), { role, item: item ?? "", file }),
+      census(uid, "/photos"), { role, item: item ?? "", file, hint: hint ?? "" }),
   takeSeen: (uid: string, body: { units?: number[]; top_u?: number; use?: boolean; rack?: boolean }) =>
     request<Census>(census(uid, "/seen"), { method: "POST", body: json(body) }),
   setRack: (uid: string, body: { existing?: string; values?: Record<string, unknown> }) =>

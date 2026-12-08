@@ -6,7 +6,7 @@
 * **Placing a plan on the map.** Control points pair a pixel of the plan with the longitude and latitude it is
   at. Two points give a similarity (scale, rotation, position: the plan keeps its shape); three or more an affine
   transform fitted by least squares, with each point's residual in metres — a point far from the fit is a point
-  clicked in the wrong place. The fit is made in metres around the points (a local east/north plane), so the
+  clicked in the wrong place. Points that would turn the plan over (a mirror image) are refused. The fit is made in metres around the points (a local east/north plane), so the
   residuals are distances on the ground.
 * **Placing a record inside.** In a place (a room, a hall), on a level, at a point of a plan — what is known.
   The approved placement supersedes the one before (kept). A point on a plan placed on the map gives the
@@ -333,6 +333,11 @@ def fit(points: list[dict], width: float, height: float) -> dict:
     det = ce[0] * cn[1] - ce[1] * cn[0]
     if abs(det) < 1e-12:
         raise IndoorError("the control points do not place the plan: choose points spread over it")
+    if det > 0:
+        # Pixels' y grows downwards, north upwards: a plan seen from above has a negative determinant. A positive one
+        # turns it over (its writing backwards) — points matched in the wrong order, which three points fit exactly.
+        raise IndoorError("these points turn the plan over, as in a mirror: a point on the map is not the one on the "
+                          "plan — check that each point of the plan is clicked at the same place on the map")
     residuals = []
     for x, y, e, nn in ground:
         de = ce[0] * x + ce[1] * y + ce[2] - e
@@ -468,7 +473,28 @@ def place(db: Session, asset: Asset, *, place_uid: Optional[str] = None, level_u
                                  provenance={"plan": plan.uid, "x": px, "y": py})
         except spatial.SpatialError:
             pass                                       # a type not placed on the map: indoors only
+    if place_rec is not None:
+        _follow_location(db, asset, place_rec, actor)
     return placed
+
+
+def _follow_location(db: Session, asset: Asset, place: Asset, actor: Optional[str]) -> None:
+    """A record placed in a room is `Located in` it — one answer to "where is it", whichever way it was said —
+    unless it is mounted in a rack (then it is located in the rack, which stands in the room). Written as a
+    person's statement in the ledger; a type without the field, or a field a source owns, is left as it is."""
+    from app.services.racks import mounting_of
+    if (asset.attributes or {}).get("argus_location") in (place.key, place.name, place.uid) \
+            or mounting_of(db, asset.uid) is not None:
+        return
+    if place.workspace_id != asset.workspace_id:
+        return              # a place of the site: the placement says it; a reference across workspaces would not
+    from app.ledger import service
+    try:
+        with db.begin_nested():
+            service.edit_values(db, asset.workspace_id, actor or "system", asset.uid,
+                                {"attr:argus_location": place.uid}, reason=f"placed in {place.name}")
+    except Exception:  # noqa: BLE001 — no Located in on this type, a frozen workspace, a source owning the field
+        pass
 
 
 def _reachable_place(db: Session, place_uid: Optional[str], workspace_id: str) -> bool:
@@ -577,9 +603,12 @@ def placement_out(db: Session, p: IndoorPlacement) -> dict:
 
 
 def _container_of(db: Session, asset: Asset) -> Optional[str]:
-    """What a record is in, by whichever way it was said: placed inside a place, its location attribute, or a
-    `located in` relation (derived or asserted). A converter in a rack is usually only the last two."""
+    """What a record is in, by whichever way it was said: placed inside a place, its location attribute, a
+    `located in` relation (derived or asserted), the rack it is mounted in, or — a module of a crate, a channel of
+    a power supply — what it is `part of`. A converter in a rack is usually only the located-in or the mounting;
+    a corrector channel of a crate in a rack is only `part of` the crate."""
     from app.models.asset import Relation
+    from app.services.racks import mounting_of
     p = current(db, asset.uid)
     if p is not None and p.place_uid:
         return p.place_uid
@@ -588,8 +617,15 @@ def _container_of(db: Session, asset: Asset) -> Optional[str]:
         target = db.get(Asset, loc.strip()) or db.scalar(select(Asset).where(Asset.key == loc.strip()))
         if target is not None:
             return target.uid
+    located = db.scalar(select(Relation.to_asset_uid).where(Relation.from_asset_uid == asset.uid,
+                                                            Relation.relation_type == "located in").limit(1))
+    if located:
+        return located
+    mounted = mounting_of(db, asset.uid)
+    if mounted is not None:
+        return mounted.rack_uid
     return db.scalar(select(Relation.to_asset_uid).where(Relation.from_asset_uid == asset.uid,
-                                                         Relation.relation_type == "located in").limit(1))
+                                                         Relation.relation_type == "part of").limit(1))
 
 
 def plan_offer(db: Session, asset_uid: str, may=None) -> Optional[dict]:

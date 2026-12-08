@@ -129,3 +129,22 @@ def before_2_2(attribute: dict) -> dict:
     if a.get("key") in WORDING_2_2 or a.get("key") in PBS_GROUP:
         a.pop("group", None)
     return a
+
+
+# core-objects 2.4.0 and it 1.2.0: the network identity checked (`validator`), fields and options scoped to the types
+# they are asked of (`for` / `not_for`: no PBS, no plant Facility, no Faulty condition on an IT unit), and IT's own
+# criticalities. Nothing a workspace had is gone: these only add.
+NETWORK_2_4 = {"hostname", "fqdn", "ip", "mac", "management_url"}
+IT_CRITICALITY_1_2 = {"service_critical", "critical_workloads", "security_compliance", "redundant"}
+
+
+def before_2_4(attribute: dict) -> dict:
+    a = dict(attribute)
+    if a.get("key") in NETWORK_2_4 and str(a.get("validator", "")).startswith(("it.", "core.url")):
+        a.pop("validator", None)
+    a.pop("for", None)
+    a.pop("not_for", None)
+    if a.get("options"):
+        a["options"] = [{k: v for k, v in o.items() if k not in ("for", "not_for")} for o in a["options"]
+                        if not (a.get("key") == "argus_criticality" and o.get("id") in IT_CRITICALITY_1_2)]
+    return a

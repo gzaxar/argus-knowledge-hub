@@ -159,7 +159,9 @@ export interface ExportAnalysis {
   blobs?: { inspected: number; secrets: { where: string; kind: string }[]; needs_decision: BlobDecision[];
             excluded: { where: string; sha256: string; status: string }[];
             missing: { family: string; key: string; file: string }[]; missing_count?: number; ready: boolean;
-            uninspected?: UninspectedBlob[] };
+            uninspected?: UninspectedBlob[];
+            /** Secrets found in records' text, each with the record it is in and what was decided about it. */
+            row_secrets?: RowSecret[]; row_secrets_pending?: number };
   identity_profile?: string;
   policy?: PortabilityPolicy;
   metrics?: { seconds: number; peak_memory_mb: number; rows: number; artifact_bytes: number };
@@ -172,6 +174,17 @@ export interface Watermark {
   vector: Record<string, number>;
   vector_sha256: string;
   snapshot_time: string;
+}
+
+/** Where a finding is, as a person finds it in ARGUS. */
+export interface FindingRecord { label: string; path: string }
+
+export interface RowSecret {
+  id: string; where: string; kind: string;
+  /** redact: replaced by "[redacted]" in the archive; keep: exported as it is; null: not decided yet. */
+  outcome: "redact" | "keep" | null;
+  options: ("redact" | "keep")[];
+  record: FindingRecord | null;
 }
 
 export interface PortabilityError {
@@ -251,10 +264,12 @@ export interface DryRunReport {
   note?: string;
   workspaces?: { archive: string; local: string; exists: boolean }[];
   families?: Record<string, Record<string, number>>;
-  blocking?: { family: string; key: string; reason: string; resolvable?: boolean; fields?: string[];
+  blocking?: { family: string; key: string; name?: string; reason: string; resolvable?: boolean; fields?: string[];
     local?: Record<string, unknown>; archive?: Record<string, unknown> }[];
   blocking_count?: number;
   catalogue_conflicts?: { family: string; key: string; reason: string }[];
+  /** The archive's documents loaded under another code: theirs is another document's here. */
+  document_codes?: { uid: string; code: string }[];
   identity_candidates?: { archive: string; here: string; identifier: string; value: string }[];
   unresolved_references?: { family: string; key: string; missing: [string, string][] }[];
   unresolved_reference_count?: number;

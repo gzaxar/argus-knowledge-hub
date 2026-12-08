@@ -19,6 +19,7 @@ from app.routers.ledger import actor_of
 from app.services import spatial
 from app.services.permissions import resolve_permission
 from app.services.visibility import asset_visible_in, live_assets_clause, visible_assets_clause
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/v1", tags=["locations"])
 
@@ -377,6 +378,14 @@ def map_extent(workspaces: Optional[str] = Query(None, description="comma-separa
     cache: dict = {}
     boxes = [(w, s, e, n) for asset, w, s, e, n in spatial.extents(db, cond)
              if _permitted(db, identity, asset, spaces, cache)]
+    if not boxes and set(spaces) <= {workspace_id}:
+        # Nothing located here yet: the map opens on the site the workspace is at (its buildings), not at a fixed spot.
+        from app.models.workspace import Workspace
+        here = db.get(Workspace, workspace_id)
+        site = here.site_id if here is not None else None
+        if site:
+            cond = _scope(db, identity, [site], None, None)
+            boxes = [(w, s, e, n) for asset, w, s, e, n in spatial.extents(db, cond)]
     if not boxes:
         return {"bbox": None}
     return {"bbox": [min(b[0] for b in boxes), min(b[1] for b in boxes),
@@ -438,8 +447,9 @@ async def import_locations(file: UploadFile = File(...), dry_run: bool = Query(T
     overwritten — a different position goes to review. `dry_run` (the default) says what would happen."""
     try:
         rows = spatial.read_rows(file.filename or "locations.csv", await file.read())
-        result = spatial.import_locations(db, workspace_id, rows, source_name=file.filename or "upload",
-                                          actor=actor_of(identity), grants=grants, dry_run=dry_run)
+        result = await run_in_threadpool(spatial.import_locations, db, workspace_id, rows,
+                                         source_name=file.filename or "upload", actor=actor_of(identity),
+                                         grants=grants, dry_run=dry_run)
     except (spatial.SpatialError, ValueError) as e:
         db.rollback()
         raise HTTPException(status_code=422, detail={"error": str(e), "code": "location"})

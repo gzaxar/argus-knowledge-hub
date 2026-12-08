@@ -32,7 +32,7 @@ object_types:
         - {key: argus_criticality, name: Criticality, type: enumeration, options: [{id: safety, value: Safety-critical}, {id: mission_critical, value: Mission-critical}, {id: degrades_service, value: Degrades service}, {id: non_critical, value: Non-critical}]}
         - {key: argus_owner, name: Owning service, type: group, indexed: true}
         - {key: argus_responsible, name: Responsible, type: user}
-        - {key: argus_source, name: Source, type: enumeration, readonly: true, options: [{id: manual, value: Created here}, {id: epik8s, value: EPIK8s}, {id: epik8s-devices, value: epik8s-devices}, {id: jira, value: Jira}, {id: git, value: Git}, {id: pbs, value: PBS workbook}, {id: glpi, value: GLPI}]}
+        - {key: argus_source, name: Source, type: enumeration, readonly: true, options: [{id: manual, value: Created here}, {id: epik8s, value: EPIK8s}, {id: epik8s-devices, value: epik8s-devices}, {id: jira, value: Jira}, {id: git, value: Git}, {id: pbs, value: PBS workbook}]}
         - {key: argus_source_ref, name: Source revision, readonly: true}
     - name: "Engineered Item"
       parent: "Item"
@@ -64,7 +64,7 @@ object_types:
       icon: tabler/package
       behaviors: [equipment]
       attributes:
-        - {key: manufacturer, name: Manufacturer (as recorded), indexed: true, group: recorded, description: "As written on the label, or by the import (GLPI, a spreadsheet). The catalogue's is the Product model's."}
+        - {key: manufacturer, name: Manufacturer (as recorded), indexed: true, group: recorded, description: "As written on the label, or by an import (an inventory, a spreadsheet). The catalogue's is the Product model's."}
         - {key: model, name: Model (as recorded), indexed: true, group: recorded, description: "As written on the label, or by the import. The catalogue's model is the Product model."}
         - {key: serial, name: Serial number, indexed: true}
         - {key: product_model, name: Product model, type: reference, reference: Product Model, description: "The catalogue's model of this unit: type its code as on the label."}
@@ -254,7 +254,7 @@ object_types:
         - {key: port_label, name: Label, indexed: true}
         - {key: port_role, name: Role, indexed: true}
         - {key: port_kind, name: Kind, type: enumeration, options: [{id: rj45, value: RJ45}, {id: sfp, value: SFP}, {id: rs_232, value: RS-232}, {id: rs_422, value: RS-422}, {id: rs_485_2w, value: RS-485-2w}, {id: rs_485_4w, value: RS-485-4w}, {id: gpib, value: GPIB}, {id: can, value: CAN}, {id: usb, value: USB}, {id: ethercat, value: EtherCAT}, {id: other, value: Other}]}
-        - {key: mac, name: MAC address, indexed: true}
+        - {key: mac, name: MAC address, indexed: true, validator: it.mac_address}
         - {key: link_speed, name: Link speed}
         - {key: supported_modes, name: Supported modes, multi: true}
         - {key: operating_mode, name: Operating mode}

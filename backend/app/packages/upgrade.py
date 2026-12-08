@@ -145,7 +145,7 @@ def _moved(new: Package, found: list) -> list:
             classes[cls] = pid
     out = []
     for ch in found:
-        if ch.area == "object_types" and ch.subject in types:
+        if ch.area == "object_types" and ch.subject in types and not ch.extension:
             if ch.element is None and ch.what == "removed":
                 out.append(d.Change(f"object_types/{ch.subject}/moved", d.DEFINITION, "object_types", ch.subject, None,
                                     "moved", f"type {ch.subject!r} is now in the package {types[ch.subject]} "
@@ -395,14 +395,27 @@ def _apply_automatic(db: Session, workspace_id: str, row: WorkspacePackage, new:
             for a in attrs:
                 if a.get("key") == key:
                     opts = list(a.get("options") or [])
+                    from app.packages.install import only_narrows
                     if ch.what == "added" and not any(o.get("id") == oid for o in opts):
-                        opts.append(dict(ch.after))
+                        if not only_narrows(ch.after or {}):
+                            opts.append(dict(ch.after))
+                    elif ch.what in ("added", "scoped") and (ch.after.get("for") or ch.after.get("not_for")):
+                        # An option another package defines, offered to fewer types by this one.
+                        from app.packages.install import scope_option
+                        opts = [scope_option(o, ch.after) if o.get("id") == oid else o for o in opts]
                     elif ch.what == "relabelled":
                         opts = [dict(ch.after) if o.get("id") == oid else o for o in opts]
                     a["options"] = opts
         elif ch.what == "added":
             if ch.element not in keys:
                 attrs.append(dict(ch.after))
+        elif ch.what == "scoped":
+            from app.packages.install import scope_option
+            attrs = [scope_option(a, ch.after or {}) if a.get("key") == ch.element else a for a in attrs]
+        elif ch.what == "validated":
+            attrs = [({**a, "validator": ch.after.get("validator")} if ch.after.get("validator")
+                      else {k: v for k, v in a.items() if k != "validator"}) if a.get("key") == ch.element else a
+                     for a in attrs]
         elif ch.what in ("relabelled", "changed", "widened", "presented"):
             def presented(a: dict) -> dict:
                 # The wording travels with a relabel: its description and form group, as the package has them.

@@ -63,7 +63,18 @@ Each content file holds one or more sections (a section lives in one file): `opt
 
 An attribute may also say `validator: <id>` (a check ARGUS implements: `GET` the ids from
 `app/packages/validators.py`), `restricted: <class>` (hidden from anyone not given that class), and
-`description`. The other sections:
+`description`. An enumeration's option may say which types it is offered to — `for: [IT Equipment]`, or
+`not_for: [IT Equipment]` — each name standing for that type and its subtypes: a form, and the assistant, offer a
+switch only what is `for` it or not `not_for` it, while every option stays a valid value (one already recorded is
+shown as it is). An extension may scope an option a dependency defines by naming it again with the same value and
+only `for` / `not_for` (the IT package keeps Safety-critical and Mission-critical off IT types this way, and gives
+them Service-critical, Critical Workloads, Security & Compliance Scope and Redundant); two packages scoping the same
+option add up; an option named with only `not_for` narrows one that is there, and is never added where a type lacks
+it. An extension may also scope an attribute a dependency defines, so a form does not ask it of some
+types: `scope: {argus_facility: {not_for: [IT Equipment]}}` (a value already recorded is still shown, and still
+valid). The network identity is checked by code (`validator:` — `it.mac_address`, `it.ip_address`, `it.hostname`,
+`it.fqdn`, `core.url`) and kept one way (`AA:BB:CC:DD:EE:FF`, a name in lower case); a validator added in a new
+version reaches the installed workspaces by itself, as a definition change. The other sections:
 
 ```yaml
 extends:                        # add to a type a dependency defines; never change what is there

@@ -10,7 +10,9 @@ order: 174
 In the ARGUS Field app, **Survey a rack** walks through a rack:
 
 1. **The rack**: a rack already in ARGUS (find it), or one not recorded yet. Photograph its front, and its rear if
-   useful. For a new rack say its name, its height in units and its room; choose its point on the floor plan only
+   useful; **What is in it** (optional) tells the reading what to look for — "11 Libera Brilliance Single Pass and a switch at
+   the bottom" (naming the products, and where they are, helps most) — and is shown beside what was seen, to compare. A rack photo added on **New asset** can open the
+   survey directly, with its description. For a new rack say its name, its height in units and its room; choose its point on the floor plan only
    if you can see where it stands, and confirm it.
 2. **Each unit**: **Photograph a unit**, and **Its label** when the serial number or model is on a separate label.
    What is read is *proposed*: each value says where it was read and how sure the reading is. Tap **Use** to take a

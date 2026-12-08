@@ -40,7 +40,7 @@ A unit can be in one rack at a time: placing it in another closes its mounting i
 | `GET /v1/racks/{uid}/history` | every mounting the rack has had, newest first |
 | `POST /v1/racks/{uid}/preview` | what a list of operations would do — changes in words, problems, the rack as it would be; writes nothing |
 | `POST /v1/racks/{uid}/apply` | the same operations, all or none (409 with the problems when inconsistent) |
-| `GET /v1/racks/candidates?q=` | records that could be mounted, where each is now, the height its model suggests |
+| `GET /v1/racks/candidates?q=` | records that could be mounted (not places, ports, cables, nor records about equipment such as an address record or a certificate), where each is now, the height its model suggests |
 | `GET /v1/racks/of/{asset_uid}` | where a unit is mounted now |
 
 Operations: `place` (a unit, or `kind: zero_u`), `shelf`, `reserve`, `update` (move or resize a mounting),
@@ -58,6 +58,12 @@ numbered from the bottom, blocks dragged with the mouse or a finger or placed by
 0U devices (a strip the whole height along the side of their face, with their note, such as the feed of a PDU),
 and the history. Every change is staged and shown as a preview; nothing is saved until it is
 confirmed. A mounted unit's page says which rack and units it is in.
+
+A block lands as it was held: taken by its middle, its middle goes where it is dropped, so a move of one unit moves it
+one unit, and a drop where it already was changes nothing. The first unit and the height of a selected block are taken
+when typed (Enter or leaving the field), not at each key. A shelf or a reserved space has a label that can be changed
+there; what stands on a shelf is listed left to right in the order it was put there, and keeps that order when the
+shelf is moved; a unit taken off and put back goes to the right end, which is how two are swapped.
 
 ## Bundles
 
@@ -118,3 +124,12 @@ new rack positions **without losing anything**:
 - What the layout names but the workspace lacks is listed as *not found*: records the new bundle adds (the PDUs)
   and the cleaned drawings come only with the new bundle. To have them, import the new bundle into a new workspace
   and move people to it; positions set by hand in the old one can be read from its racks' history.
+
+## Units mounted without their Located in
+
+Mounting a unit through the editor sets its *Located in* to the rack. A unit mounted another way (an import, a
+script) may not have it: the elevation lists them (`not_located`) and the editor offers **Locate them in this
+rack** (`POST /v1/racks/{uid}/locate`), which does what mounting it would have. Until then the unit is still
+shown where its rack is: the place a record is in follows, after its placement, location and `located in`, the
+rack it is mounted in and, for a module or a channel, what it is `part of` (indoor `_container_of`).
+

@@ -5,6 +5,7 @@ import { Link, useParams } from "react-router-dom";
 import { catalogueMappingApi } from "../../api/client";
 import type { CatalogueMapping, MappingField, MappingItem, MappingStatus } from "../../api/types";
 import { RecordMappingReview } from "./RecordMappingReview";
+import { AiOrb } from "../../components/AiOrb";
 
 const FILTERS: [string, string][] = [
   ["proposed", "To review"],
@@ -330,9 +331,8 @@ export function CatalogueMappingReview() {
 
       {m.state === "analysing" && (
         <div className="mt-6 max-w-md">
-          <p className="text-sm text-slate-600">
-            Proposing… {m.analysed} of {m.total}
-          </p>
+          <AiOrb state={m.use_ai ? "thinking" : "reading"} size="md" slowAfter={600}
+                 label={`Proposing ${m.analysed} of ${m.total}`} />
           <div className="mt-2 h-2 overflow-hidden rounded bg-slate-100">
             <div className="h-2 bg-indigo-500 transition-all" style={{ width: `${pct}%` }} />
           </div>

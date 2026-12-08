@@ -1,10 +1,20 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ApiError, workspacesApi } from "../../api/client";
+import { ApiError, sitesApi, workspacesApi } from "../../api/client";
 import { PackagePicker } from "../../components/PackagePicker";
 import { openInWorkspace } from "../../api/session";
 import { useCurrentWorkspaceId } from "../../api/useCurrentWorkspaceId";
+
+/** What a new workspace is for, in one click: the packages that make it. The full list stays below to adjust. */
+const STARTING_POINTS: { label: string; packages: string[]; hint: string }[] = [
+  { label: "IT services", packages: ["it"], hint: "Servers, network, storage, printers, software and licences; incidents, requests, problems and changes; runbooks, service descriptions, SLAs." },
+  { label: "Accelerator", packages: ["accelerator"], hint: "The machine, its equipment, control system and engineering records." },
+  { label: "Technical plant", packages: ["plant"], hint: "Electrical distribution, hydraulic networks and HVAC." },
+  { label: "Safety", packages: ["safety"], hint: "Fire protection, radiation protection, inspections and permits to work." },
+  { label: "Administration", packages: ["administration"], hint: "Procurement, contracts, purchase orders and invoices." },
+  { label: "Start empty", packages: [], hint: "Tickets and documents only; add packages later from the workspace's settings." },
+];
 
 /** The id rule's case, as words: "lower" → lowercase, "keep" → the case as typed. */
 function caseRule(c: string): string {
@@ -29,6 +39,10 @@ export function NewWorkspace() {
   const [customId, setCustomId] = useState<string | null>(null);
   const [packages, setPackages] = useState<string[]>([]);
   const [catalogue, setCatalogue] = useState("");
+  const [start, setStart] = useState<string | null>(null);
+  const [siteId, setSiteId] = useState("");
+  const mine = useQuery({ queryKey: ["my-workspaces"], queryFn: workspacesApi.listMine });
+  const sites = (mine.data ?? []).filter((w) => w.role === "site");
 
   const rule = useQuery({ queryKey: ["workspace-id-rule"], queryFn: workspacesApi.idRule });
 
@@ -48,7 +62,11 @@ export function NewWorkspace() {
                                            packages.length ? catalogue || undefined : undefined),
     // Into the new workspace, on its cockpit: *Start here* says what to do first (places, equipment, people…).
     // A token profile cannot switch: it goes to the new workspace's access page instead.
-    onSuccess: (ws) => {
+    onSuccess: async (ws) => {
+      // At its site from the start: its people can then be offered its services through the site's help centre.
+      if (siteId) {
+        try { await sitesApi.setSite(ws.id, siteId, true); } catch { /* it is made; the site is set later from Workspaces */ }
+      }
       if (!openInWorkspace(ws.id, "/", current)) {
         navigate(`/workspaces/${ws.id}/access`);
         window.scrollTo(0, 0);
@@ -140,7 +158,44 @@ export function NewWorkspace() {
           </p>
         </div>
 
-        <PackagePicker chosen={packages} onChange={setPackages} catalogue={catalogue} onCatalogue={setCatalogue} />
+        <div>
+          <span className="block text-sm font-medium text-slate-700">What is it for?</span>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="What the workspace is for">
+            {STARTING_POINTS.map((p) => (
+              <button key={p.label} type="button" role="radio" aria-checked={start === p.label}
+                      onClick={() => { setStart(p.label); setPackages(p.packages); }}
+                      className={`rounded border px-3 py-2 text-left text-sm ${start === p.label
+                        ? "border-indigo-500 bg-indigo-50 ring-1 ring-indigo-500" : "border-slate-300 bg-white hover:bg-slate-50"}`}>
+                <span className="font-medium text-slate-900">{p.label}</span>
+                <span className="mt-0.5 block text-xs text-slate-500">{p.hint}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <details className="rounded border border-slate-200 bg-white p-2">
+          <summary className="cursor-pointer text-sm text-slate-700">
+            Packages{packages.length ? `: ${packages.join(", ")}` : ""} <span className="text-slate-400">— choose them yourself</span>
+          </summary>
+          <div className="mt-2">
+            <PackagePicker chosen={packages} onChange={setPackages} catalogue={catalogue} onCatalogue={setCatalogue} />
+          </div>
+        </details>
+
+        {sites.length > 0 && (
+          <div>
+            <label className="block text-sm font-medium text-slate-700" htmlFor="new-ws-site">Site</label>
+            <select id="new-ws-site" value={siteId} onChange={(e) => setSiteId(e.target.value)}
+                    className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm">
+              <option value="">None for now</option>
+              {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            <p className="mt-1 text-xs text-slate-400">
+              The site it belongs to: its people share the site's places, and its team can offer services in the
+              site's help centre.
+            </p>
+          </div>
+        )}
 
         {createMutation.isError && (
           <p className="text-sm text-red-600">

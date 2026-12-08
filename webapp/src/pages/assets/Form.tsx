@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { assetsApi, intakeApi, schemasApi, type AssistResult } from "../../api/client";
 import { useCurrentWorkspaceId } from "../../api/useCurrentWorkspaceId";
-import { AttributeFields } from "../../components/AttributeFields";
+import { AttributeFields, empty } from "../../components/AttributeFields";
 import { finalFor, GuidedEntry } from "../../components/GuidedEntry";
-import { emptyAddress, emptyPort, fromProposals, macLooksRight, NetworkPortSection } from "../../components/NetworkPortSection";
+import { emptyAddress, emptyPort, fromProposals, macLooksRight, NETWORK_KEYS, NetworkPanel, NetworkPortSection } from "../../components/NetworkPortSection";
 import { portBody, ProposedPorts, type PortChoice } from "../../components/ProposedPorts";
-import { portsFromModel } from "../../lib/modelPorts";
+import { portsFromModel, valuesFromModel } from "../../lib/modelPorts";
 import type { PortAttributes } from "../../api/client";
 import { SchemaBrowser, subtree } from "../../components/SchemaBrowser";
 import { SchemaPicker } from "../../components/SchemaPicker";
@@ -36,6 +36,9 @@ export function AssetForm() {
   const [assisted, setAssistedState] = useState<AssistResult | null>(null);
   const [port, setPort] = useState(emptyPort);
   const [address, setAddress] = useState(emptyAddress);
+  // With the unit's own network fields (an IT unit): what is recorded beside it, from those fields.
+  const [recordPort, setRecordPort] = useState(true);
+  const [recordAddress, setRecordAddress] = useState(true);
   const [ports, setPorts] = useState<PortChoice[]>([]);
   // Where the listed ports come from: a file the assistant read, or the chosen Product model's components.
   const [portsFrom, setPortsFrom] = useState<"file" | "model" | null>(null);
@@ -47,6 +50,13 @@ export function AssetForm() {
       const next = fromProposals(r.companions, port, address);
       setPort(next.port);
       setAddress(next.address);
+      // An IT unit keeps them as its own fields (the network panel), where still empty.
+      const read: Record<string, string> = { mac: next.port.mac, ip: next.address.ip, hostname: next.address.hostname };
+      setAttributes((prev) => {
+        const out = { ...prev };
+        for (const [k, val] of Object.entries(read)) if (val && empty(prev[k])) out[k] = val;
+        return out;
+      });
       const listed = r.companions.filter((c) => c.kind === "port" && !c.attributes.mac);
       if (listed.length) {
         setPorts(listed.map((c) => ({ ...c.attributes, on: c.selected })));
@@ -114,6 +124,8 @@ export function AssetForm() {
   const attrDefs = effectiveAttributes(schema, schemas.data);
   // A Product model chosen fills what is recorded beside it — manufacturer and model as written — where empty.
   // A new unit is offered the ports its model's components list, unless a file already gave them.
+  const modelGave = useRef<Record<string, unknown>>({});
+  const [fromModel, setFromModel] = useState<{ name: string; fields: string[] } | null>(null);
   const fillRecorded = (modelUid: string) => {
     const keys = new Set(attrDefs.map((a) => a.key ?? a.name));
     assetsApi.get(modelUid).then((m) => {
@@ -123,14 +135,43 @@ export function AssetForm() {
         setPorts(offered);
         setPortsFrom(offered.length ? "model" : null);
       }
-      if (!keys.has("manufacturer") && !keys.has("model")) return;
-      setAttributes((prev) => ({
-        ...prev,
-        ...(keys.has("manufacturer") && !prev.manufacturer && a.vendor ? { manufacturer: a.vendor } : {}),
-        ...(keys.has("model") && !prev.model && (a.model_code || m.name) ? { model: a.model_code ?? m.name } : {}),
-      }));
+      // What the model says of every unit of it (number of ports, managed, PoE, height…), into the fields still
+      // empty — or still holding what the previous model gave, so choosing another model follows it.
+      const offered = valuesFromModel(a, keys);
+      setAttributes((prev) => {
+        const next = { ...prev };
+        const given: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(offered)) {
+          if (empty(prev[k]) || (k in modelGave.current && prev[k] === modelGave.current[k])) {
+            next[k] = v;
+            given[k] = v;
+          }
+        }
+        if (keys.has("manufacturer") && !prev.manufacturer && a.vendor) next.manufacturer = a.vendor;
+        if (keys.has("model") && !prev.model && (a.model_code || m.name)) next.model = a.model_code ?? m.name;
+        modelGave.current = given;
+        setFromModel({ name: m.name, fields: Object.keys(given) });
+        return next;
+      });
     }).catch(() => undefined);
   };
+  // A model chosen — by hand, or by "Fill the form" — fills what it says; the model a record already had when it
+  // was opened for editing changes nothing.
+  const lastModel = useRef<unknown>(undefined);
+  const pm = attributes.product_model;
+  useEffect(() => {
+    if (!schemaUid || (isEditing && !existing.data)) return;
+    if (lastModel.current === undefined) {
+      lastModel.current = isEditing
+        ? ((existing.data?.attributes ?? {}) as Record<string, unknown>).product_model ?? null : null;
+      if (isEditing) return;
+    }
+    if (pm === lastModel.current) return;
+    lastModel.current = pm ?? null;
+    if (typeof pm === "string" && pm) fillRecorded(pm);
+    else setFromModel(null);
+  }, [pm, schemaUid, attrDefs.length, existing.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // What a blank key becomes, from the workspace's key pattern.
   const nextKey = useQuery({
     queryKey: ["asset-next-key", schemaUid],
@@ -147,6 +188,17 @@ export function AssetForm() {
     select: (g) => g.network_port,
   });
   const showNetwork = !isEditing && (!!offer.data?.offered || port.fromAssistant || address.fromAssistant);
+  // An IT unit has its network fields itself: one panel asks them once, and records the port and address from them.
+  const netKeys = attrDefs.map((a) => a.key ?? a.name).filter((k) => (NETWORK_KEYS as readonly string[]).includes(k));
+  const unitNet = netKeys.length > 0;
+  const netValue = (k: string) => (typeof attributes[k] === "string" ? (attributes[k] as string).trim() : "");
+  const managed = attributes.is_managed !== false;
+  const mgmtLabel = ports.find((p) => p.port_role === "management")?.port_label ?? "eth0";
+  // Only for equipment on a network (the guide says so): an Address Record has these fields too, and no port.
+  const onNetwork = !!offer.data?.offered;
+  const unitPort = unitNet && onNetwork && !isEditing && recordPort && !!netValue("mac") && !!offer.data?.port_type_uid;
+  const unitAddress = unitNet && onNetwork && !isEditing && recordAddress && managed && !!offer.data?.address_type_uid
+    && !!(netValue("ip") || netValue("hostname") || netValue("fqdn"));
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -163,14 +215,19 @@ export function AssetForm() {
         name,
         attributes,
         is_global: isGlobal,
-        ...((showNetwork && port.on && offer.data?.port_type_uid !== null) || ports.some((p) => p.on)
+        ...(unitPort || (!unitNet && showNetwork && port.on && offer.data?.port_type_uid !== null) || ports.some((p) => p.on)
           ? { ports: withNetworkPort(
-              showNetwork && port.on && offer.data?.port_type_uid !== null
+              unitPort
+                ? { port_label: mgmtLabel, port_kind: ports.find((p) => p.port_label === mgmtLabel)?.port_kind ?? "RJ45",
+                    port_role: "management", mac: netValue("mac") }
+                : !unitNet && showNetwork && port.on && offer.data?.port_type_uid !== null
                 ? { port_label: port.port_label.trim() || "eth0", port_kind: port.port_kind, mac: port.mac.trim() || null }
                 : null,
               ports.filter((p) => p.on).map(portBody)) }
           : {}),
-        ...(showNetwork && address.on && (address.ip.trim() || address.hostname.trim())
+        ...(unitAddress
+          ? { addresses: [{ ip: netValue("ip") || null, hostname: netValue("hostname") || netValue("fqdn") || null }] }
+          : !unitNet && showNetwork && address.on && (address.ip.trim() || address.hostname.trim())
           ? { addresses: [{ ip: address.ip.trim() || null, hostname: address.hostname.trim() || null }] }
           : {}),
       });
@@ -301,15 +358,31 @@ export function AssetForm() {
           <div>
             <label className="block text-sm font-medium text-slate-700">Attributes</label>
             <div className="mt-2 rounded border border-slate-200 p-3">
-              <AttributeFields attrs={oneVendorField(attrDefs, attributes, "form")} values={attributes} onChange={(k, v) => {
+              <AttributeFields attrs={oneVendorField(attrDefs, attributes, "form")
+                                       .filter((a) => !(NETWORK_KEYS as readonly string[]).includes(a.key ?? a.name))}
+                               values={attributes} onChange={(k, v) => {
                 setAttributes((prev) => ({ ...prev, [k]: v }));
-                if (k === "product_model" && typeof v === "string" && v) fillRecorded(v);
               }} />
+              {fromModel && fromModel.fields.length > 0 && !empty(attributes.product_model) && (
+                <p className="mt-2 text-xs text-slate-500" data-testid="from-model">
+                  From {fromModel.name}:{" "}
+                  {fromModel.fields.map((f) => attrDefs.find((d) => (d.key ?? d.name) === f)?.name ?? f).join(", ")} —
+                  change any of them if this unit differs.
+                </p>
+              )}
             </div>
           </div>
         )}
 
-        {showNetwork && (
+        {unitNet ? (
+          <NetworkPanel keys={netKeys} values={attributes} managed={managed} creating={!isEditing}
+                        onChange={(k, v) => setAttributes((prev) => ({ ...prev, [k]: v }))}
+                        portLabel={mgmtLabel} recordPort={recordPort} setRecordPort={setRecordPort}
+                        recordAddress={recordAddress} setRecordAddress={setRecordAddress}
+                        portAvailable={onNetwork && !!offer.data?.port_type_uid}
+                        addressAvailable={onNetwork && !!offer.data?.address_type_uid}
+                        read={port.fromAssistant || address.fromAssistant} />
+        ) : showNetwork && (
           <NetworkPortSection port={port} setPort={setPort} address={address} setAddress={setAddress}
                               addressAvailable={!!offer.data?.address_type_uid || address.fromAssistant} />
         )}
@@ -325,7 +398,8 @@ export function AssetForm() {
         <div className="-mx-2 border-t border-slate-200 bg-white/95 px-2 py-2 backdrop-blur sm:sticky sm:bottom-0 sm:z-10" data-form-actions="">
         <button
           type="submit"
-          disabled={saveMutation.isPending || !schemaUid || (port.on && !macLooksRight(port.mac))}
+          disabled={saveMutation.isPending || !schemaUid || (unitNet ? !macLooksRight(netValue("mac"))
+                                                                     : port.on && !macLooksRight(port.mac))}
           className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
         >
           {saveMutation.isPending ? "Saving…" : "Save asset"}

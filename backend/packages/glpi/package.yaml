@@ -1,0 +1,14 @@
+id: glpi
+version: 1.0.0
+name: GLPI
+description: >-
+  What a record imported from a GLPI inventory or service desk carries: GLPI as its source, the link to its
+  GLPI page and the GLPI fields ARGUS does not map. Installed where a GLPI instance is imported (docs/glpi.md);
+  a workspace that never imports from GLPI has none of it. GLPI's own custom types and fields are never written
+  here: they become workspace types through a reviewed proposal (app/integrations/glpi).
+owner: INFN ARGUS
+license: EUPL-1.2
+depends:
+  it: ">=1.1,<2"
+provides: [glpi-provenance]
+contents: [glpi.yaml]

@@ -1,0 +1,68 @@
+# What the IT catalogue adds to the generic types: IT's own criticalities, the plant fields an IT unit is not
+# asked, the relations between software, licences, peripherals and computers. (Since 1.3 the provenance of
+# records imported from GLPI — its source option, its link and unmapped fields — is the glpi package's, installed
+# only where GLPI is imported.)
+
+extends:
+  - type: Item
+    # Since 1.2, how critical an IT unit or record is, in IT's own words (Item's Criticality, offered by type): a
+    # switch, a server or a segment is service-critical, redundant, in the security and compliance scope… — not
+    # safety- or mission-critical, the words of the plant. A workspace with the accelerator package still offers
+    # Beam-critical and Degrades beam to IT types too (a control-network switch can stop the beam). A value
+    # already recorded is kept and shown, offered or not.
+    options:
+      argus_criticality:
+        - {id: service_critical, value: Service-critical, for: [IT Equipment, IT Record],
+           meaning: "Its failure stops a service many people or systems depend on (network core, DNS, storage)."}
+        - {id: critical_workloads, value: Critical Workloads, for: [IT Equipment, IT Record],
+           meaning: "It runs or carries workloads the facility cannot do without (control, data taking, accounting)."}
+        - {id: security_compliance, value: Security & Compliance Scope, for: [IT Equipment, IT Record],
+           meaning: "It is inside a security or compliance perimeter: its changes and access are audited."}
+        - {id: redundant, value: Redundant, for: [IT Equipment, IT Record],
+           meaning: "Its failure is covered by a twin or a failover: nothing visible happens."}
+        - {id: safety, value: Safety-critical, not_for: [IT Equipment, IT Record]}
+        - {id: mission_critical, value: Mission-critical, not_for: [IT Equipment, IT Record]}
+    # The plant's free-text Facility / System / Subsystem are not asked of an IT unit or record (where it is: Located
+    # in; whose it is: Owning service). A value already recorded is still shown.
+    scope:
+      argus_facility: {not_for: [IT Equipment, IT Record]}
+      argus_system: {not_for: [IT Equipment, IT Record]}
+      argus_subsystem: {not_for: [IT Equipment, IT Record]}
+  # The product breakdown (PBS) is an engineering project's: not asked of a switch or a server.
+  - type: Engineered Item
+    scope:
+      pbs_code: {not_for: [IT Equipment]}
+      pbs_area: {not_for: [IT Equipment]}
+      pbs_system: {not_for: [IT Equipment]}
+      pbs_family: {not_for: [IT Equipment]}
+      pbs_type: {not_for: [IT Equipment]}
+      pbs_sequential: {not_for: [IT Equipment]}
+      component_id: {not_for: [IT Equipment]}
+      wbs_code: {not_for: [IT Equipment]}
+      module_code: {not_for: [IT Equipment]}
+      station_name: {not_for: [IT Equipment]}
+      design_status: {not_for: [IT Equipment]}
+      unit_count: {not_for: [IT Equipment]}
+      sequence_index: {not_for: [IT Equipment]}
+  # Faulty is a state of the unit's lifecycle (Lifecycle), not a second answer under Condition.
+  - type: Asset
+    options:
+      condition:
+        - {id: faulty, value: Faulty, not_for: [IT Equipment]}
+
+reference_relations:
+  attached_to: "attached to"
+  of_product: "version of"
+  licensed_product: "licenses software"
+
+relation_types:
+  - {id: attached-to, verb: "attached to", from: IT Peripheral, to: Computing Node, layer: control, flows: reverse, carries: function, description: "a peripheral and the computer it is connected to"}
+  - {id: version-of, verb: "version of", from: Software Version, to: Software Product, layer: provenance, flows: none, description: "a version and its product"}
+  - {id: has-installed, verb: "has installed", from: IT Equipment, to: Software Version, layer: control, flows: reverse, carries: degradation, description: "a computer and a software version installed on it"}
+  - {id: licenses-software, verb: "licenses software", from: Software License, to: Software Product, layer: administrative, flows: none, description: "a licence and the product it licenses"}
+
+restricted_classes:
+  - {id: license_keys, description: "Software licence keys and activation codes."}
+
+imports:
+  - {importer: locations, description: "Where equipment is, from a survey file."}

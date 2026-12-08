@@ -26,7 +26,7 @@ ATTRIBUTE_TYPES = {"string", "text", "integer", "float", "boolean", "date", "dat
 ATTRIBUTE_KEYS = {"key", "name", "type", "required", "indexed", "multi", "unique", "readonly", "options",
                   "option_set", "reference", "include_children", "regex", "renamed_from", "unit", "validator",
                   "restricted", "description", "group"}
-OPTION_KEYS = {"id", "value", "responsible", "meaning"}
+OPTION_KEYS = {"id", "value", "responsible", "meaning", "for", "not_for"}
 TYPE_KEYS = {"name", "parent", "description", "abstract", "aliases", "icon", "behaviors", "map_layer", "locatable",
              "attributes"}
 OBJECT_SECTION_KEYS = {"types", "beamline_roots", "former_names"}
@@ -41,7 +41,7 @@ TRANSITION_KEYS = {"from", "to", "name", "requires"}
 REQUIREMENTS = {"assignee", "resolution", "comment", "approver"}
 CLASS_SECTION_KEYS = {"classes", "already_a_type", "unclassified"}
 LAYER_KEYS = {"id", "name", "description"}
-EXTEND_KEYS = {"type", "area", "attributes", "options"}
+EXTEND_KEYS = {"type", "area", "attributes", "options", "scope"}
 RELATION_KEYS = {"id", "verb", "from", "to", "description", "layer", "flows", "carries", "inverse"}
 FLOWS = {"forward", "reverse", "none"}
 CARRIES = {"control", "function", "permit", "degradation"}
@@ -181,6 +181,11 @@ def _options(report: _Report, section: str, where: str, options) -> None:
         if str(o["id"]) in ids:
             report.add(section, at, f"duplicate option id {o['id']!r}")
         ids.add(str(o["id"]))
+        for scope in ("for", "not_for"):
+            names = o.get(scope)
+            if names is not None and (not isinstance(names, list) or not names
+                                      or not all(isinstance(n, str) and n for n in names)):
+                report.add(section, at, f"{scope}: a non-empty list of type names")
 
 
 def _icon(report: _Report, section: str, where: str, icon) -> None:
@@ -506,6 +511,16 @@ def _extensions(r: _Report, package: Package, stack: list, deps: list, sets: dic
         for a in e.get("attributes") or []:
             if isinstance(a, dict) and a.get("key") in have:
                 r.add("extends", f"{at} › {a['key']}", f"{target} already has {a['key']!r}")
+        scope = e.get("scope") or {}
+        if not isinstance(scope, dict):
+            r.add("extends", at, "scope: a mapping of attribute key → {for: [types], not_for: [types]}")
+        else:
+            for key, sc in scope.items():
+                if str(key) not in have:
+                    r.add("extends", f"{at} › {key}", f"{target} has no attribute {key!r} to scope")
+                elif not isinstance(sc, dict) or not (sc.get("for") or sc.get("not_for")) or set(sc) - {"for", "not_for"} \
+                        or not all(isinstance(v, list) and v and all(isinstance(n, str) and n for n in v) for v in sc.values()):
+                    r.add("extends", f"{at} › {key}", "a scope is {for: [type names]} and/or {not_for: [type names]}")
         options = e.get("options") or {}
         if not isinstance(options, dict):
             r.add("extends", at, "options: a mapping of attribute key → the options to add")
@@ -516,10 +531,13 @@ def _extensions(r: _Report, package: Package, stack: list, deps: list, sets: dic
                 r.add("extends", f"{at} › {key}", f"{target} has no enumeration {key!r}")
                 continue
             _options(r, "extends", f"{at} › {key}", extra)
-            present = {str(o.get("id")) for o in (sets.get(attr["option_set"]) if attr.get("option_set")
-                                                   else attr.get("options")) or [] if isinstance(o, dict)}
+            present = {str(o.get("id")): o for o in (sets.get(attr["option_set"]) if attr.get("option_set")
+                                                      else attr.get("options")) or [] if isinstance(o, dict)}
             for o in extra or []:
-                if isinstance(o, dict) and str(o.get("id")) in present:
+                if not isinstance(o, dict) or str(o.get("id")) not in present:
+                    continue
+                # An option already there may be scoped (for / not_for), never redefined.
+                if not (o.get("for") or o.get("not_for")) or str(o.get("value")) != str(present[str(o["id"])].get("value")):
                     r.add("extends", f"{at} › {key}", f"option {o['id']!r} is already there")
 
 

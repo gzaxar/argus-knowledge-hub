@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { oneVendorField } from "../lib/schemaAttributes";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,10 +20,23 @@ const ATTRS = [
 ];
 
 describe("a record's fields on a form", () => {
-  it("puts what was recorded about the model after the Product model, and groups consecutive fields", () => {
+  it("puts the Product model first, what was recorded about it right after, and groups consecutive fields", () => {
     const keys = orderedFields(ATTRS).map((a) => a.key);
-    expect(keys).toEqual(["argus_owner", "pbs_code", "pbs_area", "serial", "product_model", "manufacturer", "model", "argus_location"]);
-    expect(blocks(orderedFields(ATTRS)).map((b) => b.group)).toEqual([null, "PBS", null, "recorded", null]);
+    expect(keys).toEqual(["product_model", "manufacturer", "model", "argus_owner", "pbs_code", "pbs_area", "serial", "argus_location"]);
+    expect(blocks(orderedFields(ATTRS)).map((b) => b.group)).toEqual([null, "recorded", null, "PBS", null]);
+  });
+
+  it("does not fold a group under the cursor when its last field is emptied", () => {
+    function Editing() {
+      const [values, setValues] = useState<Record<string, unknown>>({ pbs_area: "LINAC" });
+      return (<><button type="button" onClick={() => setValues({ pbs_area: "" })}>empty it</button>
+        <AttributeFields attrs={ATTRS} values={values} onChange={() => {}} /></>);
+    }
+    renderWith(<Editing />);
+    const pbs = () => screen.getByText("Product breakdown (PBS)").closest("details")!;
+    expect(pbs()).toHaveAttribute("open");
+    fireEvent.click(screen.getByRole("button", { name: "empty it" }));
+    expect(pbs()).toHaveAttribute("open");                       // the person is correcting it
   });
 
   it("folds an empty group", () => {

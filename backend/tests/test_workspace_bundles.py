@@ -722,6 +722,39 @@ def test_in_the_it_demo_a_device_without_a_point_is_shown_where_its_rack_is(tmp_
         _drop(ws)
 
 
+def test_in_the_it_demo_where_is_shows_the_plan_with_the_records_marked(tmp_path):
+    """Over MCP, where_is carries a page with the plan the records are on, its picture inside it (the chat's frame
+    cannot sign in to fetch it), the first record in red at its rack's point, and the distance in words."""
+    import base64
+    import re
+
+    from app.services import plan_card
+    from app.services.mcp_tools import _asset_visible, where_is
+    ws = f"it-card-{secrets.token_hex(3)}"
+    try:
+        assert _apply(DEMOS / "it-services", ws, tmp_path)["ok"]
+        db = SessionLocal()
+        try:
+            result = where_is(db, ws, "NF-SC-DH1", relative_to="NF-UPS-01")
+            may = lambda a: _asset_visible(db, a, ws)  # noqa: E731
+            part = plan_card.for_where_is(db, ws, result, may, web_base="https://hub.example")
+            assert part and part["resource"]["uri"].startswith("ui://argus-hub/floor-plan/"), part
+            page = part["resource"]["text"]
+            assert "Hub Building — ground floor" in page
+            image = re.search(r'src="data:(image/[a-z+]+);base64,([A-Za-z0-9+/=]+)"', page)
+            assert image and len(base64.b64decode(image.group(2))) > 100, "the picture is inside the page"
+            first = re.search(r'class="m first[^"]*" style="left:([\d.]+)%;top:([\d.]+)%"', page)
+            assert first, page[:500]
+            assert "NF-UPS-01 is 50." in page and "shown at the point of" in page
+            assert 'href="https://hub.example/floor-plan?show=nf-sc-dh1,nf-ups-01&amp;ws=' in page
+            assert plan_card.for_where_is(db, ws, where_is(db, ws, "no-such-thing"), may) is None
+            assert plan_card.for_where_is(db, ws, result, lambda a: False) is None, "nothing it may not see"
+        finally:
+            db.close()
+    finally:
+        _drop(ws)
+
+
 def test_in_the_linac_demo_the_failure_model_answers_the_three_troubleshooting_stories(tmp_path):
     """The accelerator demo's stories: three quadrupole supplies silent behind one Moxa port while three others on
     the same IOC work; frozen gauges while the ion pumps (powered by the same rack) are fine; a modulator trip and

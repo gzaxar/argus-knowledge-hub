@@ -82,7 +82,7 @@ importers it supports; representative queries with fixtures and expected results
 
 | Mechanism | In a package | Implemented by |
 |---|---|---|
-| Extensions | `extends: [{area, type, attributes, options}]` on a type a dependency defines | `install.apply_extensions`; upgrades diff them; an option a package stops defining because an installed package now extends it is *moved*, not removed (`upgrade._kept_by_extensions`) |
+| Extensions | `extends: [{area, type, attributes, options}]` on a type a dependency defines; an option may be scoped `for` / `not_for` types (it 1.2: an IT unit's Criticality) | `install.apply_extensions`; upgrades diff them; an option a package stops defining because an installed package now extends it is *moved*, not removed (`upgrade._kept_by_extensions`) |
 | Kind fields | `attributes` on a ticket or document kind | `install._kind_fields`; diffed in upgrades |
 | Package workflows | `workflows: [{…, applies_to: [kinds]}]`; a transition may `require: [approver]` | `install.add_workflows` (bound to kinds without one; an edited copy is never replaced); `workflows.transition(may_approve=…)` |
 | Typed relations | `relation_types: [{id, verb, from, to, layer, flows, carries}]` | `packages/relations.py`: causal semantics, ledger registry endpoints, refused between wrong types (`POST /v1/relations`) |

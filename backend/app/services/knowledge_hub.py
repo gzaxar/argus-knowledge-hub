@@ -513,8 +513,29 @@ def overview(db: Session, workspace_id: str, access: Access, user_id: Optional[s
             "recent": [document_summary(db, d) for d in recent],
         }
     if setup:
-        out["start"] = start_here(db, workspace_id, access)
+        out["start"] = start_here(db, workspace_id, access, user_id)
     return out
+
+
+def _service_step(db: Session, workspace_id: str, user_id: Optional[str]) -> dict:
+    """*Offer a service*: the services of a site's help centre whose requests come here as tickets. Where they are
+    made — the help centre of the site this workspace is at (or is) — and whether this person may make one there;
+    a workspace at no site is told what it needs first."""
+    from app.models.service_portal import ServiceOffering
+    from app.models.user import User
+    from app.models.workspace import Workspace
+    from app.services import service_portal as portal
+    from app.services import sites as site_service
+    ws = db.get(Workspace, workspace_id)
+    site_id = (ws.id if ws is not None and ws.role == site_service.ROLE else ws.site_id if ws is not None else None)
+    user = db.get(User, user_id) if user_id else None
+    count = db.scalar(select(func.count()).select_from(ServiceOffering).where(
+        ServiceOffering.provider_workspace_id == workspace_id)) or 0
+    may_manage = bool(site_id and user is not None and portal.may_manage_user(db, user, site_id))
+    # Optional for whoever cannot offer it here (no site, not its administrator): it does not keep *Start here*
+    # open for them. For whoever can, it stays until a service is offered — the step a team does last.
+    return {"key": "service", "count": count, "site_id": site_id, "optional": not may_manage,
+            "may_manage": may_manage, "is_admin": bool(user is not None and user.is_admin)}
 
 
 def _branch(types: list[Schema], suffix: str, workspace_id: Optional[str] = None) -> tuple[Optional[Schema], set[str]]:
@@ -539,7 +560,7 @@ def _branch(types: list[Schema], suffix: str, workspace_id: Optional[str] = None
     return root, below
 
 
-def start_here(db: Session, workspace_id: str, access: Access) -> dict:
+def start_here(db: Session, workspace_id: str, access: Access, user_id: Optional[str] = None) -> dict:
     """How far a workspace is in being set up, for the cockpit's *Start here*: the places, the equipment, the
     people, a first document and a first ticket. Each step says whether it is done; a step the workspace has no
     types for (no places in a records-only workspace) is left out. Counts are what the caller may read."""
@@ -585,6 +606,8 @@ def start_here(db: Session, workspace_id: str, access: Access) -> dict:
     if access.tickets:
         steps.append({"key": "ticket", "count": db.scalar(select(func.count()).select_from(Issue).where(
             Issue.workspace_id == workspace_id, Issue.deleted_at.is_(None))) or 0})
+        steps.append(_service_step(db, workspace_id, user_id))
     for step in steps:
         step["done"] = step["count"] > 0
-    return {"steps": steps, "done": all(step["done"] for step in steps)}
+    # A step not every workspace takes (offering a service) does not keep *Start here* open.
+    return {"steps": steps, "done": all(step["done"] or step.get("optional") for step in steps)}

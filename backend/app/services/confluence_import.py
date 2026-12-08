@@ -36,6 +36,8 @@ from app.services.confluence_excerpts import authenticated_resolver, missing_exc
 from app.services.confluence_contents import collect_headings, render_contents, toc_placeholder
 from app.services.confluence_adf import render_adf_panels
 from app.services.confluence_layout import prepare_storage_layout, restore_storage_layout
+from app.services.confluence_page_layout import prepare_page_layout
+from app.services.confluence_tasks_expand import prepare_tasks_expand
 from app.services.confluence_visuals import panel_placeholder, render_emoticons, render_panel_wrappers
 from app.services.confluence_tables import protect_complex_tables, restore_complex_tables, table_contents_slots, source_note_panel
 from app.services.confluence_page_fields import normalize_document_status, render_user_mentions, resolve_user_names, status_html
@@ -261,6 +263,8 @@ def storage_to_markdown(storage: str, files: Optional[dict] = None, *, title: Op
 
     layout_slots = {}
     storage = prepare_storage_layout(storage, layout_slots)
+    storage = prepare_page_layout(storage, files, layout_slots)
+    storage = prepare_tasks_expand(storage, layout_slots)
     toc_slots = {}
     visual_slots = {}
     html = _confluence_macros_to_html(storage, files, toc_slots, user_names, visual_slots)

@@ -111,11 +111,18 @@ export interface HubSearchResult {
 
 /** One step of the cockpit's *Start here*: done once the workspace has one. */
 export interface HubStartStep {
-  key: "places" | "equipment" | "records" | "people" | "document" | "ticket";
+  key: "places" | "equipment" | "records" | "people" | "document" | "ticket" | "service";
   count: number;
   done: boolean;
   /** places: the Building type, to open the form on it */
   type_uid?: string | null;
+  /** service: the site whose help centre offers it (null: the workspace is at no site), and whether this person
+   *  may add a service there / is an installation administrator */
+  site_id?: string | null;
+  may_manage?: boolean;
+  is_admin?: boolean;
+  /** a step not every workspace takes: it does not keep *Start here* open */
+  optional?: boolean;
 }
 
 export interface HubOverview {

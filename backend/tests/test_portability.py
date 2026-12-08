@@ -662,7 +662,10 @@ def test_A12_A13_A14_merge_blocks_divergent_uids_proposes_candidates_and_never_o
     _, report = run_import(dst, env, view["git"]["tag"], mode="merge", expect_ready=False)
     assert not report["ready"]
     assert any(b["family"] == "assets" and b["key"] == s.spare for b in report["blocking"])
-    assert any(c["family"] == "types" and c["key"] == schema.uid for c in report["catalogue_conflicts"])
+    # A14: never overwritten without a decision; the choice is offered, with what differs attribute by attribute.
+    typ = next(b for b in report["blocking"] if b["family"] == "types" and b["key"] == schema.uid)
+    assert typ["resolvable"] is True and "attribute something_else" in typ["fields"]
+    assert typ["local"]["attribute something_else"] == "present" and typ["archive"]["attribute something_else"] == "—"
     assert any(c["identifier"] == "serial" and c["value"] == "84321" for c in report["identity_candidates"])
     assert all_counts(dst) == before                       # a dry run writes nothing
     with Session(dst) as db:
@@ -726,6 +729,49 @@ def test_a_divergent_equipment_class_is_resolvable_keep_local_or_use_the_archive
     with Session(dst2) as db:
         assert db.get(EquipmentClass, name).status == "active"
         assert db.get(EquipmentClass, name).note == "from the archive"
+
+
+def test_a_type_saved_again_is_not_divergent_and_one_defined_otherwise_is_decided(dbs, env):
+    """A type here that differs from the archive's only by when it was saved (a package applied again) is the same
+    type. One with another definition is decided like the other catalogue rows: keep it, or take the archive's."""
+    from app.models.schema import Schema
+    src = dbs()
+    s = populate(src, env.tmp)
+    view, _ = run_export(src, env, s)
+    with Session(src) as sdb:
+        schema = sdb.get(Schema, sdb.get(Asset, s.unit).schema_uid)
+        row = {c.key: getattr(schema, c.key) for c in Schema.__mapper__.column_attrs}
+
+    def destination(attributes):
+        dst = dbs()
+        with Session(dst) as db:
+            db.add(Workspace(id=row["workspace_id"], name="theirs"))
+            db.add(Workspace(id="local", name="Local"))
+            db.flush()
+            db.add(Schema(**{**row, "attributes": attributes,
+                             "updated_at": datetime.now(timezone.utc) + timedelta(days=30)}))
+            db.commit()
+        return dst
+
+    # Saved again later, same definition: identical, nothing to decide.
+    _, report = run_import(destination(row["attributes"]), env, view["git"]["tag"], mode="merge", expect_ready=False)
+    assert not any(b["family"] == "types" for b in report["blocking"] + report["catalogue_conflicts"])
+
+    # Another definition: offered with what differs; once decided it no longer stops the import. (The workspace
+    # made here to hold the type blocks this merge on its own, as in A12; loading a decided row is the same code
+    # as for an equipment class, tested above.)
+    other = [*(row["attributes"] or []), {"key": "local_only", "name": "Local only", "type": "string"}]
+    dst = destination(other)
+    _, report = run_import(dst, env, view["git"]["tag"], mode="merge", expect_ready=False)
+    typ = next(b for b in report["blocking"] if b["family"] == "types" and b["key"] == schema.uid)
+    assert typ["resolvable"] is True and typ["fields"] == ["attribute local_only"]
+    for choice in ("use_archive", "keep_local"):
+        _, report = run_import(dst, env, view["git"]["tag"], mode="merge", expect_ready=False,
+                               decisions={"catalogue_conflicts": {f"types:{schema.uid}": choice}})
+        assert not any(b["family"] == "types" for b in report["blocking"])
+        assert report["families"]["types"][f"resolved_{choice}"] == 1
+    with Session(dst) as db:
+        assert db.get(Schema, schema.uid).attributes == other          # a dry run writes nothing
 
 
 def test_a_beam_model_admitted_at_the_source_stays_in_effect_after_a_clone_into_a_hub_with_its_own_policy(dbs, env):
@@ -857,18 +903,44 @@ def test_A18_A19_A20_restricted_records_and_secrets_never_reach_git_or_the_archi
                                     decisions={"restricted_reference": "exclude_referrers",
                                                "opaque_blobs": "approve_opaque"}, cfg=cfg)
         service.analyse_export(db, exp, "alice", cfg)
-        service.approve_export(db, exp, "bob", admin=True, cfg=cfg)
         db.commit()
+        # Found by the analysis already, with the record it is in, and a decision to take before approving.
+        b = exp.analysis["blobs"]
+        assert not exp.analysis["ready"] and b["row_secrets_pending"] == 1
+        found = b["row_secrets"][0]
+        assert found["where"].startswith(f"assets[{s.spare}]") and found["outcome"] is None
+        assert found["record"]["path"] == f"/assets/{s.spare}" and found["options"] == ["redact", "keep"]
+        assert "ghp_" not in json.dumps(exp.analysis)
+        with pytest.raises(service.ServiceError):
+            service.approve_export(db, exp, "bob", admin=True, cfg=cfg)
         stored = sorted(p.name for p in env.store.root.rglob("*") if p.is_file())
-        with pytest.raises(service.ServiceError) as e:
-            service.generate_export(src, db, exp, "bob", cfg)
-        assert e.value.code == "secret_found"
+    # Generated past the analysis, it stops before storing anything, and says which record holds it.
+    with Session(src) as db:
+        out = env.tmp / "direct20"
+        with pytest.raises(exporter.ExportError) as e:
+            exporter.generate(src, export_id="exp-direct20", mode="workspace", workspaces=[s.ws, s.inv], out_dir=out,
+                              store=env.store, signer=env.signer, requested_by="alice",
+                              decisions={"restricted_reference": "exclude_referrers", "opaque_blobs": "approve_opaque"})
+        assert e.value.code == "secret_found" and not out.exists()
         assert sorted(p.name for p in env.store.root.rglob("*") if p.is_file()) == stored   # R4: no artifact
-        assert e.value.detail["findings"][0]["where"].startswith("assets[")
+        assert e.value.detail["findings"][0]["record"]["path"] == f"/assets/{s.spare}"
         assert "ghp_" not in json.dumps(e.value.detail)
-        assert db.get(PortabilityExport, exp.id).state == "failed"
         assert gitrepo.git(["tag", "-l"], cwd=Path(env.repo)).stdout == tags_before
-        assert not env.cfg("src").export_dir(exp.id).exists()
+
+    # Decided "redact": it is approved, and the value leaves as "[redacted]", recorded in the manifest.
+    with Session(src) as db:
+        exp = db.get(PortabilityExport, exp.id)
+        service.set_export_decisions(db, exp, {found["id"]: "redact"}, "alice", cfg)
+        assert exp.analysis["ready"] and exp.analysis["blobs"]["row_secrets"][0]["outcome"] == "redact"
+        service.approve_export(db, exp, "bob", admin=True, cfg=cfg)
+        service.generate_export(src, db, exp, "bob", cfg)
+        db.commit()
+        out_dir = env.cfg("src").export_dir(exp.id)
+        manifest = json.loads((out_dir / "manifest.json").read_text())
+        assert manifest["secrets"] == {"redacted": [found["where"]], "kept": []}
+        rows = b"".join(__import__("zstandard").ZstdDecompressor().decompressobj().decompress(p.read_bytes())
+                        if p.name.endswith(".zst") else p.read_bytes() for p in out_dir.rglob("*.ndjson*"))
+        assert b"ghp_" not in rows and b"[redacted]" in rows
 
 
 # =========================================================================== modes and closure
@@ -1610,6 +1682,51 @@ def test_a_second_full_export_fills_in_what_the_first_import_lacked(dbs, env):
     assert reconciliation["passed"]
     with Session(dst) as db:
         assert db.scalar(select(BeamModelDocument).where(BeamModelDocument.model_id == "linac")) is not None
+
+
+def test_a_later_import_rebuilds_although_an_earlier_one_brought_events_staging_does_not_hold(dbs, env):
+    """Staging holds what the archive touches; the row map of this origin's earlier imports comes whole. An identity
+    event an earlier import brought about a record outside this archive is not in staging: the rebuild replays the
+    events that are there instead of failing on the missing one (the ELI import, 'NoneType' has no 'source_ref')."""
+    from app.models.portability import PortabilityRowMap
+    src, dst = dbs(), dbs()
+    s = populate(src, env.tmp)
+    first, _ = run_export(src, env, s)
+    first_import, _ = run_import(dst, env, first["git"]["tag"])
+    with Session(dst) as db:
+        origin = db.scalar(select(PortabilityRowMap.origin).where(PortabilityRowMap.import_id == first_import).limit(1))
+        db.add(PortabilityRowMap(origin=origin, family="identity_events", source_key="elsewhere-1",
+                                 local_key="987654321", import_id=first_import, created=True))
+        db.commit()
+    second, _ = run_export(src, env, s)
+    _, reconciliation = run_import(dst, env, second["git"]["tag"])
+    assert reconciliation["passed"]
+
+
+def test_a_document_whose_code_a_document_here_holds_comes_with_its_workspace_in_the_code(dbs, env):
+    """Every installation numbers its documents from the same codes, unique in the installation: the archive's
+    document whose code a different document here holds is loaded as <code>-<workspace> — same uid, revisions and
+    links — decided by the dry run on the active database, so staging, promotion and reconciliation agree. Here's
+    document keeps its code (the ELI import: PROC-0001 was a test procedure here)."""
+    from app.models.document import Document
+    src, dst = dbs(), dbs()
+    s = populate(src, env.tmp)
+    with Session(src) as db:
+        code = db.get(Document, s.doc).code
+    with Session(dst) as db:
+        db.add(Workspace(id="mine", name="Mine"))
+        db.flush()
+        db.add(Document(uid="mine-1", workspace_id="mine", code=code, title="Ours"))
+        db.commit()
+    view, _ = run_export(src, env, s)
+    _, report = run_import(dst, env, view["git"]["tag"], expect_ready=False)
+    assert report["ready"], report.get("blocking")
+    assert report["document_codes"] == [{"uid": s.doc, "code": f"{code}-{s.inv}"}]
+    _, reconciliation = run_import(dst, env, view["git"]["tag"])
+    assert reconciliation["passed"]
+    with Session(dst) as db:
+        assert db.get(Document, s.doc).code == f"{code}-{s.inv}"
+        assert db.get(Document, "mine-1").code == code
 
 
 def test_a_new_installations_empty_default_workspace_does_not_block_a_restore(dbs, env):

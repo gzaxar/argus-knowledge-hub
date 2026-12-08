@@ -37,7 +37,6 @@ export function AdminShell() {
       { label: "Content", items: [
         { to: w("imports"), label: "Imports" },
         { to: w("icons"), label: "Icon library" },
-        { to: w("glpi"), label: "GLPI" },
         { to: w("transfer"), label: "Transfer" },
         { to: w("integrity"), label: "Data integrity" },
         { to: w("storage"), label: "Storage" },

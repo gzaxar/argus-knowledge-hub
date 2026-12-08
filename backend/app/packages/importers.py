@@ -15,7 +15,8 @@ IMPORTERS: dict[str, dict] = {
     "olog": {"name": "Olog logbook", "requires": ["documents"]},
     "git": {"name": "Git repository of records", "requires": []},
     "locations": {"name": "Locations (CSV, GeoJSON)", "requires": ["object-catalogue"]},
-    "glpi": {"name": "GLPI inventory and service desk", "requires": ["it-catalogue", "records", "tickets", "documents"]},
+    "glpi": {"name": "GLPI inventory and service desk",
+             "requires": ["it-catalogue", "records", "tickets", "documents", "glpi-provenance"]},
 }
 
 

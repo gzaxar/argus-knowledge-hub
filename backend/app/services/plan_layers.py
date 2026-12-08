@@ -57,11 +57,17 @@ FIXED_TYPES = {
 CLOSED_TICKETS = {"resolved", "closed"}
 
 
+# Rooms and the places that hold them: on the plan, with the accesses, under "Rooms and accesses" — not among the
+# other devices (an ELI-NP area placed on the plan showed as a device).
+ROOM_TYPES = {"Location", "Room", "Area", "Hall", "Building", "Floor", "Storage", "Storage Location", "Technical Room"}
+DEFAULT_STOREY_M = 4.0          # a floor's height when its floors say nothing of their elevation
+
+
 def layer_of(asset: Asset) -> str:
     t = asset.type or ""
     if t in RACK_TYPES:
         return "racks"
-    if t in ACCESS_TYPES:
+    if t in ACCESS_TYPES or t in ROOM_TYPES:
         return "places"
     if t in BEAMLINE_TYPES:
         return "beamline"
@@ -155,6 +161,20 @@ def _shapes(db: Session, plan: FloorPlan, may: Callable[[Asset], bool]) -> tuple
     return outlines, routes
 
 
+def floor_height(db: Session, level_uid: Optional[str]) -> float:
+    """How high above the plan's ground a record placed on this floor stands, in metres: the floor's own elevation,
+    else its order times a storey (a plan of the whole building holds the first floor's modulators too)."""
+    if not level_uid:
+        return 0.0
+    from app.models.indoor import PlaceLevel
+    level = db.get(PlaceLevel, level_uid)
+    if level is None:
+        return 0.0
+    if level.elevation_m is not None:
+        return float(level.elevation_m)
+    return float(level.ordinal or 0) * DEFAULT_STOREY_M
+
+
 def layers(db: Session, plan: FloorPlan, may: Callable[[Asset], bool], *, may_read_tickets: Callable[[str], bool],
            activities_of: Optional[Callable[[], list]] = None) -> dict:
     """The plan and what it shows, layer by layer (the module's description)."""
@@ -172,7 +192,7 @@ def layers(db: Session, plan: FloorPlan, may: Callable[[Asset], bool], *, may_re
         if a.uid in in_rack and a.type not in RACK_TYPES:
             continue
         item = {"uid": a.uid, "key": a.key, "name": a.name, "type": a.type, "x": p.plan_x, "y": p.plan_y,
-                "layer": layer_of(a), "tickets": 0, "activities": 0}
+                "layer": layer_of(a), "tickets": 0, "activities": 0, "floor_m": floor_height(db, p.level_uid)}
         if a.uid in racks:
             item["rack"] = {"holds": len(visible_held.get(a.uid, ())),
                             "mounted": db.scalar(select(RackMounting.uid).where(
@@ -261,6 +281,23 @@ def scene(db: Session, plan: FloorPlan, may: Callable[[Asset], bool], *, may_rea
     relations between everything the plan shows (where things are is shown by placing them, not as lines)."""
     view = layers(db, plan, may, may_read_tickets=may_read_tickets, activities_of=activities_of)
     mpp, known = metres_per_px(plan)
+    # On a plan ARGUS drew, its rooms stand as glass walls too, from the drawing — a room with an outline on the map
+    # is already among the outlines. A room's record is then its walls, not a point of its own in the middle.
+    walled = {s["uid"] for s in view["outlines"]}
+    drawn_rooms = []
+    for r in (indoor._drawing(plan) or {}).get("rooms", []):
+        x, y, w, h = r["box"]
+        rec = db.get(Asset, r["record"]) if r.get("record") else None
+        if rec is not None and (rec.deleted_at is not None or not may(rec)):
+            rec = None
+        if rec is not None and rec.uid in walled:
+            continue
+        drawn_rooms.append({"uid": rec.uid if rec else None, "key": rec.key if rec else None,
+                            "name": r.get("name") or (rec.name if rec else ""), "type": rec.type if rec else "Room",
+                            "layer": "places", "points": [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]})
+    as_walls = {d["uid"] for d in drawn_rooms if d["uid"]}
+    # A room is its walls, not a block in the middle of it: a room known only by its point has no body in 3D.
+    view["items"] = [i for i in view["items"] if i["uid"] not in as_walls and i["type"] not in ROOM_TYPES]
     units = []
     for unit_uid, rack_uid in view["held"].items():
         a = db.get(Asset, unit_uid)
@@ -270,10 +307,11 @@ def scene(db: Session, plan: FloorPlan, may: Callable[[Asset], bool], *, may_rea
                       "start_u": m.start_u if m else None, "height_u": m.height_u if m else None,
                       "face": m.face if m else None, "kind": m.kind if m else None})
     shown = {i["uid"] for i in view["items"]} | {u["uid"] for u in units} | \
-        {s["uid"] for s in view["outlines"] + view["routes"]}
+        {s["uid"] for s in view["outlines"] + view["routes"]} | as_walls
     edges = []
     if shown:
         for r in db.scalars(select(Relation).where(Relation.from_asset_uid.in_(shown), Relation.to_asset_uid.in_(shown),
                                                    Relation.relation_type.notin_(NOT_DRAWN))):
             edges.append({"from": r.from_asset_uid, "to": r.to_asset_uid, "type": r.relation_type})
-    return {**view, "metres_per_px": mpp, "scale_known": known, "units": units, "relations": edges}
+    return {**view, "metres_per_px": mpp, "scale_known": known, "units": units, "relations": edges,
+            "drawn_rooms": drawn_rooms}

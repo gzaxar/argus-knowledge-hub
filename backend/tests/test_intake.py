@@ -250,6 +250,23 @@ def test_a_report_becomes_a_ticket_draft_with_causes_only_as_hypotheses(world, m
     assert all(l.get("uid") != w["secret"] for c in out["guide"]["checks"] for l in c.get("links") or [])
 
 
+def test_a_list_field_the_model_gives_as_text_becomes_a_list_the_ticket_accepts(world, model):
+    w = world
+    answer, seen = model
+    answer({"title": "Web server down", "type": "Operational incident",
+            "attributes": {"argus_components": "PSU 2", "argus_impact": "service_down"}})
+    out = client.post("/v1/intake/assist/ticket", headers=w["headers"],
+                      json={"text": "srv-web-01 is down, the iDRAC reports a fault on PSU 2"}).json()
+    f = out["fields"]
+    assert f["attributes.argus_components"]["value"] == ["PSU 2"]
+    assert "argus_components (Components, string, a list)" in seen["user"]
+    created = client.post("/v1/issues", headers=w["headers"], json={
+        "uid": str(uuid.uuid4()), "title": "Web server down", "schema_uid": f["schema_uid"]["value"],
+        "attributes": {"argus_components": f["attributes.argus_components"]["value"],
+                       "occurred_from": {"kind": "date", "nominal": "2026-12-04", "precision": "day"}}})
+    assert created.status_code == 201, created.text
+
+
 def test_the_equipment_a_report_names_is_the_ticket_s_record_not_the_hall_it_is_in(world, model):
     w = world
     answer, _ = model
@@ -866,3 +883,26 @@ def test_a_place_the_description_names_is_proposed_as_where_the_unit_is(model):
                     json={"text": f"An ion pump on the gun of the linac in hall B{tag.upper()}-HALL."})
     out = r.json()
     assert "key" not in out["fields"] and any(d["field"] == "key" for d in out["dropped"])
+
+
+def test_a_report_gets_a_priority_from_who_and_what_is_stopped(world, model):
+    """The assistant proposes one of the workspace's priorities — never a word that is not one of them."""
+    from app.models.global_value import GlobalValue
+    w = world
+    answer, seen = model
+    db = SessionLocal()
+    if db.query(GlobalValue).filter_by(workspace_id=w["ws"], applies_to="tickets", key="priority").first() is None:
+        db.add(GlobalValue(uid=str(uuid.uuid4()), workspace_id=w["ws"], name="Priority", key="priority",
+                           type="enumeration", applies_to="tickets",
+                           options=[{"id": "low", "value": "Low"}, {"id": "high", "value": "High"}]))
+        db.commit()
+    db.close()
+    answer({"title": "Intranet down", "priority": "high", "evidence": {"priority": "down for everyone"},
+            "confidence": {"priority": 0.8}})
+    out = client.post("/v1/intake/assist/ticket", headers=w["headers"],
+                      json={"text": "The intranet is down for everyone since 8:30."}).json()
+    assert out["fields"]["priority"]["value"] == "high" and out["fields"]["priority"]["label"] == "High"
+    assert "Priorities: low (Low), high (High)" in seen["user"]
+    answer({"title": "Intranet down", "priority": "urgentissimo"})
+    out = client.post("/v1/intake/assist/ticket", headers=w["headers"], json={"text": "The intranet is down."}).json()
+    assert "priority" not in out["fields"] and any(d["field"] == "priority" for d in out["dropped"])

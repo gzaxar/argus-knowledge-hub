@@ -27,7 +27,8 @@ interface Picked { uid: string; name: string; key: string | null; type: string; 
 
 /** A simplified 3D view of a floor plan: the drawing on the floor, rooms as glass walls, racks with their units at
  *  their height, beamline, plant and devices; on request, the relations between them as arcs — all of them, some
- *  types, or only those of the record selected. Drag to turn, scroll to zoom, right-drag to move. */
+ *  types, or only those of the record selected. Drag to turn, scroll to zoom where you point, right-drag to move,
+ *  double-click to go to something. */
 export default function Plan3DPage() {
   const { uid = "" } = useParams();
   const navigate = useNavigate();
@@ -61,6 +62,8 @@ export default function Plan3DPage() {
     const camera = new THREE.PerspectiveCamera(45, W / H, 0.1, 5000);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
+    controls.zoomToCursor = true;
+    controls.maxPolarAngle = Math.PI / 2 - 0.05;   // never below the floor: the plan would show mirrored from beneath                  // a scroll goes towards what is pointed at, a rack in a corner too
     scene.add(new THREE.HemisphereLight("#ffffff", "#94a3b8", 1.6));
     const sun = new THREE.DirectionalLight("#ffffff", 1.4);
     sun.position.set(30, 60, 20);
@@ -106,8 +109,9 @@ export default function Plan3DPage() {
       byUid.set(p.uid, o);
     };
 
-    // Rooms as glass walls, zones as tinted floor, routes as lines just above it.
-    for (const s of v.outlines) {
+    // Rooms as glass walls (from the map, or from the drawing ARGUS made), zones as tinted floor, routes as lines
+    // just above it.
+    for (const s of [...v.outlines, ...(v.drawn_rooms ?? [])]) {
       const shape = new THREE.Shape(s.points.map(([x, y]) => {
         const [wx, wz] = floorOf(v, x, y);
         return new THREE.Vector2(wx, -wz);
@@ -123,7 +127,7 @@ export default function Plan3DPage() {
       edges.rotation.x = -Math.PI / 2;
       const g = new THREE.Group();
       g.add(mesh, edges);
-      tag(mesh, { uid: s.uid, name: s.name, key: s.key, type: s.type, area: true });
+      if (s.uid) tag(mesh, { uid: s.uid, name: s.name, key: s.key, type: s.type, area: true });
       groups[room ? "places" : "zones"].add(g);
     }
     for (const r of v.routes) {
@@ -165,6 +169,7 @@ export default function Plan3DPage() {
           g.add(box);
         }
       }
+      g.position.y = i.floor_m ?? 0;            // on its floor: the first floor's racks above the ground floor's
       groups[i.layer === "racks" ? "racks" : i.layer in groups ? i.layer : "devices"].add(g);
     }
 
@@ -178,7 +183,7 @@ export default function Plan3DPage() {
     // Picking: a click (not a drag) selects; hovering names what is under the pointer.
     const ray = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
-    const hit = (ev: PointerEvent) => {
+    const hit = (ev: MouseEvent) => {
       const r = renderer.domElement.getBoundingClientRect();
       pointer.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(pointer, camera);
@@ -203,6 +208,20 @@ export default function Plan3DPage() {
                        x: e.clientX - r.left, y: e.clientY - r.top } : null);
       });
     };
+    // A double click goes to what is under the pointer: it becomes the centre the view turns around, seen from the
+    // same side, close enough to fill the view — a rack in a corner of a large hall, then turned around.
+    let glide: { t0: number; from: [THREE.Vector3, THREE.Vector3]; to: [THREE.Vector3, THREE.Vector3] } | null = null;
+    const onDouble = (e: MouseEvent) => {
+      const h = hit(e);
+      if (!h) return;
+      const box = new THREE.Box3().setFromObject(h.object);
+      const centre = box.getCenter(new THREE.Vector3());
+      const away = camera.position.clone().sub(controls.target).normalize()
+        .multiplyScalar(Math.max(5, box.getSize(new THREE.Vector3()).length() * 1.4));
+      glide = { t0: performance.now(), from: [controls.target.clone(), camera.position.clone()],
+                to: [centre, centre.clone().add(away)] };
+    };
+    renderer.domElement.addEventListener("dblclick", onDouble);
     renderer.domElement.addEventListener("pointerdown", onDown);
     renderer.domElement.addEventListener("pointerup", onUp);
     renderer.domElement.addEventListener("pointermove", onMove);
@@ -216,6 +235,12 @@ export default function Plan3DPage() {
     let alive = true;
     const loop = () => {
       if (!alive) return;
+      if (glide) {
+        const k = Math.min(1, (performance.now() - glide.t0) / 700), eased = k * k * (3 - 2 * k);
+        controls.target.lerpVectors(glide.from[0], glide.to[0], eased);
+        camera.position.lerpVectors(glide.from[1], glide.to[1], eased);
+        if (k === 1) glide = null;
+      }
       controls.update();
       renderer.render(scene, camera);
       requestAnimationFrame(loop);
@@ -272,7 +297,8 @@ export default function Plan3DPage() {
   if (q.isLoading) return <p className="p-6 text-sm text-slate-500">Loading the plan…</p>;
   if (q.isError || !v) return <p className="p-6 text-sm text-red-600">The plan could not be loaded.</p>;
 
-  const names = new Map<string, string>([...v.items, ...v.units, ...v.outlines, ...v.routes].map((x) => [x.uid, x.key || x.name]));
+  const names = new Map<string, string>([...v.items, ...v.units, ...v.outlines, ...v.routes, ...(v.drawn_rooms ?? [])]
+    .flatMap((x) => (x.uid ? [[x.uid, x.key || x.name] as [string, string]] : [])));
   const mine = picked ? v.relations.filter((r) => r.from === picked.uid || r.to === picked.uid) : [];
   const chip = (active: boolean) => `rounded-full border px-2.5 py-1 text-xs ${active ? "border-slate-400 bg-white text-slate-900" : "border-slate-200 bg-slate-50 text-slate-500"}`;
   const toggle = <T,>(set: Set<T>, x: T) => { const n = new Set(set); if (n.has(x)) n.delete(x); else n.add(x); return n; };
@@ -284,7 +310,7 @@ export default function Plan3DPage() {
           <h1 className="text-lg font-semibold text-slate-900">{v.name} · 3D</h1>
           <p className="text-sm text-slate-600">
             <Link to={`/plans/${v.uid}`} className="text-indigo-700 hover:underline">Back to the plan</Link>
-            {" · "}Drag to turn, scroll to zoom, right-drag to move.
+            {" · "}Drag to turn, scroll to zoom where you point, right-drag to move, double-click to go to something.
             {!v.scale_known && <span className="text-amber-700"> The plan is not placed on the map: its scale is assumed.</span>}
           </p>
         </div>

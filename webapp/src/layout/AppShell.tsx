@@ -65,6 +65,12 @@ export function areas(features: WorkspaceCapabilities["features"] | null, review
   return all.filter((a) => !a.needs || has(features, a.needs));
 }
 
+/** Where an entry goes: the view last used in its area, unless that is the page already open — on the map, Assets
+ *  pointed at the map itself and pressing it did nothing; it then opens the area's own page (the list). */
+export function entryHref(own: string, preferred: string, pathname: string): string {
+  return preferred !== own && pathname === preferred ? own : preferred;
+}
+
 export function SideNav({ items, onNavigate }: { items: Area[]; onNavigate?: () => void }) {
   const location = useLocation();
   const views = useBrowseViewLinks();
@@ -78,7 +84,7 @@ export function SideNav({ items, onNavigate }: { items: Area[]; onNavigate?: () 
           return (
             <li key={a.to}>
               <Link
-                to={preferredAreaHref(a.to, views, mapAvailable)}
+                to={entryHref(a.to, preferredAreaHref(a.to, views, mapAvailable), location.pathname)}
                 onClick={onNavigate}
                 aria-current={current ? "page" : undefined}
                 className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${

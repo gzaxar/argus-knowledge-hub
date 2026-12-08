@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { portalError, serviceDeskApi } from "../../api/client";
 import type { AdminRequestType, AdminService, RequestTypeInput, ServiceDeskOptions, ServiceInput } from "../../api/portalTypes";
 
@@ -26,7 +26,10 @@ export function ServiceDeskPage() {
   const options = useQuery({ queryKey: ["service-desk-options", siteId], queryFn: () => serviceDeskApi.options(siteId) });
   const [error, setError] = useState<string | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
-  const [editing, setEditing] = useState<string | "new" | null>(null);
+  // From a workspace's cockpit (*Offer a service*): the new service's form, its tickets going to that workspace.
+  const [params] = useSearchParams();
+  const provider = params.get("provider") ?? undefined;
+  const [editing, setEditing] = useState<string | "new" | null>(params.get("new") ? "new" : null);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["service-desk", siteId] }); setError(null); setProblems([]); };
   const fail = (e: unknown) => {
     setError(portalError(e));
@@ -99,7 +102,7 @@ export function ServiceDeskPage() {
           <button className={SECONDARY} onClick={() => setEditing("new")}>+ New service</button>
         </div>
         {editing === "new" && options.data && (
-          <ServiceEditor options={options.data} onCancel={() => setEditing(null)}
+          <ServiceEditor options={options.data} provider={provider} onCancel={() => setEditing(null)}
                          onSave={(input) => act.mutate(async () => { await serviceDeskApi.createService(siteId, input); setEditing(null); })} />
         )}
         <ul className="mt-3 space-y-3">
@@ -189,13 +192,14 @@ function ServiceRow({ svc, siteId, options, act, busy, onEdit }: {
   );
 }
 
-function ServiceEditor({ options, initial, onSave, onCancel }: {
-  options: ServiceDeskOptions; initial?: AdminService; onSave: (i: ServiceInput) => void; onCancel: () => void;
+function ServiceEditor({ options, initial, provider, onSave, onCancel }: {
+  options: ServiceDeskOptions; initial?: AdminService; provider?: string; onSave: (i: ServiceInput) => void; onCancel: () => void;
 }) {
+  const fromCockpit = provider && options.workspaces.some((w) => w.id === provider) ? provider : undefined;
   const [v, setV] = useState<ServiceInput>({
     name: initial?.name ?? "", category: initial?.category ?? "", description: initial?.description ?? "",
     hours: initial?.hours ?? "", contact: initial?.contact ?? "",
-    provider_workspace_id: initial?.provider_workspace_id ?? options.workspaces[0]?.id ?? "",
+    provider_workspace_id: initial?.provider_workspace_id ?? fromCockpit ?? options.workspaces[0]?.id ?? "",
     team_group_uid: initial?.team_group_uid ?? "", position: initial?.position ?? 0,
   });
   const set = (k: keyof ServiceInput) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>

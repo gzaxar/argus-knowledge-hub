@@ -34,16 +34,17 @@ export function anchors(v: PlanSceneView): Map<string, P3> {
   const out = new Map<string, P3>();
   for (const i of v.items) {
     const [x, z] = floorOf(v, i.x, i.y);
-    out.set(i.uid, [x, bodyOf(i).y, z]);
+    out.set(i.uid, [x, bodyOf(i).y + (i.floor_m ?? 0), z]);
   }
   for (const u of v.units) {
     const rack = out.get(u.rack_uid);
     if (!rack) continue;
     const b = unitBox(u);
-    out.set(u.uid, [rack[0], b.y, rack[2] + b.dz]);
+    const floor = v.items.find((i) => i.uid === u.rack_uid)?.floor_m ?? 0;
+    out.set(u.uid, [rack[0], b.y + floor, rack[2] + b.dz]);
   }
-  for (const s of [...v.outlines, ...v.routes]) {
-    if (out.has(s.uid) || s.points.length === 0) continue;
+  for (const s of [...v.outlines, ...v.routes, ...(v.drawn_rooms ?? [])]) {
+    if (!s.uid || out.has(s.uid) || s.points.length === 0) continue;
     const cx = s.points.reduce((a, p) => a + p[0], 0) / s.points.length;
     const cz = s.points.reduce((a, p) => a + p[1], 0) / s.points.length;
     const [x, z] = floorOf(v, cx, cz);

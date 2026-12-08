@@ -24,7 +24,7 @@ object_types:
         - {key: argus_keywords, name: Keywords, indexed: true, multi: true}
         - {key: argus_owner, name: Owning service, type: group, indexed: true}
         - {key: argus_responsible, name: Responsible, type: user}
-        - {key: argus_source, name: Source, type: enumeration, readonly: true, options: [{id: manual, value: Created here}, {id: glpi, value: GLPI}, {id: import, value: Imported}]}
+        - {key: argus_source, name: Source, type: enumeration, readonly: true, options: [{id: manual, value: Created here}, {id: import, value: Imported}]}
         - {key: argus_source_ref, name: Source revision, readonly: true}
     - name: "Organization"
       parent: "Record"

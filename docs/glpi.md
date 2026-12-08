@@ -1,8 +1,16 @@
-# GLPI in the IT package
+# GLPI, on the IT package
 
 How ARGUS hosts what a GLPI installation holds, and GLPI's own schema, while keeping its own schema and ledger
 rules. Code: `backend/app/integrations/glpi/` (`source`, `discovery`, `mapping`, `schema`, `importer`), the
 API `backend/app/routers/glpi.py`, the web page *Administration › GLPI*. User help: topic *GLPI*.
+
+**The glpi package.** What a record imported from GLPI carries — *GLPI* among the sources of an Item, a Record
+and a ticket, the *GLPI link* (`glpi_url`) and *Other GLPI fields* (`glpi_unmapped`) — is the `glpi` package's
+(`backend/packages/glpi`, on `it`). It is installed only where GLPI is imported: a GLPI import in a workspace
+without it stops and says to install it (capability `glpi-provenance`). Until it 1.3, core-objects 2.5 and
+core-records 1.1 these were in the IT package and in the core, so every workspace — an accelerator's too —
+had them. Upgrading a workspace to those versions takes them out where GLPI is not used; where it is, install
+the glpi package first and they stay, held by it. Values already recorded are kept.
 
 ## Principles
 

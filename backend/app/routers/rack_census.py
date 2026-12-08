@@ -2,8 +2,9 @@
 
 - `POST /v1/rack-census` `{rack_uid?, place_uid?}` — start; `GET /v1/rack-census` — the surveys still open, to resume.
 - `GET /v1/rack-census/{uid}`; `DELETE` — leave it (abandoned, nothing changed).
-- `POST /{uid}/photos` (multipart: `role` rack_front|rack_rear|device|label, `item`, `file`) — a photo, and what was
-  read on it as proposals with evidence and confidence.
+- `POST /{uid}/photos` (multipart: `role` rack_front|rack_rear|device|label, `item`, `file`, `hint`) — a photo, and
+  what was read on it as proposals with evidence and confidence; `hint` is what the person says about it ("a rack
+  with 11 switches"), a guide to the reading.
 - `POST /{uid}/seen` `{units?, top_u?, use, rack}` — the units seen on the photo of the whole rack become units of
   the survey (all, or those listed), and the rack itself a new record when `rack`.
 - `PUT /{uid}/rack` — the rack is an existing one, or a new one's name, units, room and confirmed plan point.
@@ -20,6 +21,7 @@ from app.auth import get_identity, require_permission
 from app.db import get_db
 from app.routers.ledger import actor_of
 from app.services import rack_census as census
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/v1/rack-census", tags=["rack census"])
 
@@ -97,7 +99,7 @@ def abandon(uid: str, workspace_id: str = Depends(require_permission("create")),
 
 
 @router.post("/{uid}/photos")
-async def photo(uid: str, role: str = Form(...), item: str = Form(""), file: UploadFile = File(...),
+async def photo(uid: str, role: str = Form(...), item: str = Form(""), file: UploadFile = File(...), hint: str = Form(""),
                 workspace_id: str = Depends(require_permission("create")), identity=Depends(get_identity),
                 db: Session = Depends(get_db)):
     content = await file.read()
@@ -106,8 +108,11 @@ async def photo(uid: str, role: str = Form(...), item: str = Form(""), file: Upl
     if len(content) > MAX_PHOTO:
         raise HTTPException(status_code=413, detail="That photo is larger than 20 MB.")
     try:
-        out = census.add_photo(db, workspace_id, actor_of(identity), uid, role, content, file.filename or "photo.jpg",
-                               file.content_type or "image/jpeg", item_id=item or None)
+        # A whole rack is read by the vision model for a minute or two: off the event loop, or the API answers no one
+        # meanwhile — not even its health check, and the pod was restarted under the reading (ED59's D03).
+        out = await run_in_threadpool(census.add_photo, db, workspace_id, actor_of(identity), uid, role, content,
+                                      file.filename or "photo.jpg", file.content_type or "image/jpeg",
+                                      item_id=item or None, hint=hint)
     except census.CensusError as e:
         db.rollback()
         _fail(e)
