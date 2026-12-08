@@ -25,6 +25,7 @@ from app.schemas.asset import AddressIn, PortIn
 from app.services.asset_vision import MAX_IMAGE_BYTES
 from app.services import reshape
 from app.services.llm import LLMError, look
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/v1/intake", tags=["intake"])
 
@@ -173,11 +174,11 @@ async def assist_from_file(kind: str, file: UploadFile = File(...), text: str = 
         raise HTTPException(status_code=409, detail="Pictures can be read only for assets, with a vision model configured.")
     actor = actor_of(identity)
     if kind == "asset":
-        return _run(db, lambda: assist.assist_asset(db, workspace_id, actor, ep, text=body, image=image,
+        return await run_in_threadpool(_run, db, lambda: assist.assist_asset(db, workspace_id, actor, ep, text=body, image=image,
                                                     mime_type=file.content_type or "image/jpeg", draft=_draft(draft),
                                                     grants=grants, profile_id=profile_id, file_refs=refs))
     fn = assist.assist_ticket if kind == "ticket" else assist.assist_document
-    return _run(db, lambda: fn(db, workspace_id, actor, ep, text=body, draft=_draft(draft), grants=grants,
+    return await run_in_threadpool(_run, db, lambda: fn(db, workspace_id, actor, ep, text=body, draft=_draft(draft), grants=grants,
                                profile_id=profile_id, file_refs=refs))
 
 
@@ -309,7 +310,7 @@ async def propose_for_asset(uid: str, file: Optional[UploadFile] = File(None), t
     if not (body or "").strip() and image is None:
         raise HTTPException(status_code=422, detail="Add a file or describe what you know.")
     _, ep, profile_id = _endpoint(db, workspace_id, "asset")
-    return _run(db, lambda: proposals.propose_asset(db, workspace_id, actor_of(identity), ep, uid, text=body,
+    return await run_in_threadpool(_run, db, lambda: proposals.propose_asset(db, workspace_id, actor_of(identity), ep, uid, text=body,
                                                     image=image, mime_type=(file.content_type if file else None) or "image/jpeg",
                                                     file_refs=refs, profile_id=profile_id, grants=grants))
 

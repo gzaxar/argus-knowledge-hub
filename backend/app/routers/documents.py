@@ -50,6 +50,7 @@ from app.services.drawings import (
 )
 from app.services.markdown_import import import_markdown
 from app.services.current_user_attrs import stamp_current_user_attributes
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/v1/documents", tags=["documents"])
 
@@ -303,7 +304,7 @@ async def import_markdown_documents(
             status_code=422,
             detail="No Markdown file in the upload — add the .md files, or a zip containing them.",
         )
-    out = import_markdown(db, workspace_id, payload, document_type_uid, publish=publish)
+    out = await run_in_threadpool(import_markdown, db, workspace_id, payload, document_type_uid, publish=publish)
     if publish and out.get("documents"):
         # Published straight away, like a publication: the index catches up so Ask ARGUS can read them.
         knowledge_schedule.after_document_change(db, workspace_id)

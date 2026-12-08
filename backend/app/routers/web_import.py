@@ -24,6 +24,7 @@ from app.db import get_db
 from app.models.attachment import Attachment
 from app.models.document import DocumentRelation
 from app.services import web_import as wi
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/v1/documents", tags=["documents"])
 
@@ -90,9 +91,9 @@ async def import_web_folder(
         wanted = json.loads(pages) if pages.strip() else None
     except json.JSONDecodeError:
         raise HTTPException(status_code=422, detail="pages is a JSON list of paths")
-    return import_folder(db, workspace_id, identity, grants, folder, wanted, document_type_uid=document_type_uid,
-                         confidentiality=confidentiality, authority_level=authority_level, relate_asset=relate_asset,
-                         suggest=suggest)
+    return await run_in_threadpool(import_folder, db, workspace_id, identity, grants, folder, wanted,
+                                   document_type_uid=document_type_uid, confidentiality=confidentiality,
+                                   authority_level=authority_level, relate_asset=relate_asset, suggest=suggest)
 
 
 def import_folder(db: Session, workspace_id: str, identity: Identity, grants, folder: dict[str, bytes],
