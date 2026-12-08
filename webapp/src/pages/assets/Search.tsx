@@ -19,6 +19,9 @@ import { ListDate, SortHeader, useSort } from "../../components/SortableTable";
 import { effectiveAttributes } from "../../lib/schemaAttributes";
 import { useRights } from "../../lib/permissions";
 
+import { AssetSplitView } from "../../components/assets/AssetSplitView";
+import { assetDisplayName, assetMatches } from "../../lib/assetPresentation";
+
 const COLUMNS = [
   { id: "name", label: "Name", required: true },
   { id: "key", label: "Key" },
@@ -37,6 +40,7 @@ export function AssetSearch() {
   const ws = useCurrentWorkspaceId();
   const { get, set } = useBrowseParams();
   const q = get("q");
+  const detailsView = get("layout") !== "table";
   const schemaUid = get("type") || null;
   const showRetired = get("retired") === "1";
   // A workspace at a site (docs/sites.md) sees its site's places with its own records by default.
@@ -76,7 +80,7 @@ export function AssetSearch() {
   const matched = useMemo(() => {
     const n = needle.toLowerCase();
     return inScope.filter((a) => {
-      if (n && !a.name.toLowerCase().includes(n) && !a.key.toLowerCase().includes(n) && !byIdentifier.data?.has(a.uid)) return false;
+      if (n && !assetMatches(a, n) && !byIdentifier.data?.has(a.uid)) return false;
       if (family && !family.has(a.schema_uid)) return false;
       if (schema && Object.keys(filters).length > 0 && !matchesFilters(a.attributes, filters)) return false;
       return true;
@@ -84,7 +88,7 @@ export function AssetSearch() {
   }, [inScope, needle, family, schema, filters, byIdentifier.data]);
   const { sorted, sort, toggle: sortBy } = useSort(
     matched,
-    { name: (a) => a.name, key: (a) => a.key, type: (a) => a.type, created: (a) => a.created_at, updated: (a) => a.updated_at },
+    { name: (a) => assetDisplayName(a), key: (a) => a.key, type: (a) => a.type, created: (a) => a.created_at, updated: (a) => a.updated_at },
     { key: "name", dir: "asc" },
     "assets",
   );
@@ -136,7 +140,16 @@ export function AssetSearch() {
             <input type="checkbox" checked={showRetired} onChange={(e) => set({ retired: e.target.checked ? "1" : null })} />
             Show retired
           </label>
-          <ColumnSettings columns={columns} />
+          <div role="group" aria-label="Asset presentation" className="flex rounded-md border border-slate-200 bg-white p-0.5">
+            {[{ id: "details", label: "Details" }, { id: "table", label: "Table" }].map((item) => (
+              <button key={item.id} type="button" aria-pressed={detailsView === (item.id === "details")}
+                onClick={() => set({ layout: item.id === "table" ? "table" : null, page: get("page") || null })}
+                className={`rounded px-3 py-1.5 text-sm ${detailsView === (item.id === "details") ? "bg-slate-900 text-white" : "text-slate-600"}`}>
+                {item.label}
+              </button>
+            ))}
+          </div>
+          {!detailsView && <ColumnSettings columns={columns} />}
           {has(features, "map") && (
             <ViewSwitch views={[
               { label: "List", to: "/assets/search", current: true },
@@ -189,7 +202,10 @@ export function AssetSearch() {
 
       {assets.isLoading && <p className="text-sm text-slate-500">Loading…</p>}
       {assets.isError && <p className="text-sm text-rose-700">The {noun} could not be loaded.</p>}
-      {assets.data && (
+      {assets.data && detailsView && <AssetSplitView rows={paging.rows} allAssets={assets.data}
+        scope={JSON.stringify([schemaUid, q, owner, showRetired, filters, paging.rows.map((a) => a.uid)])}
+        canModify={rights.can_modify} canComment={rights.can_create} workspaceId={ws} />}
+      {assets.data && !detailsView && (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="w-full table-fixed text-sm">
             <caption className="sr-only">{noun}, sorted by {sort.key}</caption>
@@ -212,9 +228,10 @@ export function AssetSearch() {
                   </td>
                   <td className="min-w-0 px-3 py-2">
                     <Link to={`/assets/${a.uid}`} className="block truncate font-medium text-slate-900 hover:underline" title={a.name}>
-                      {a.name}
+                      {assetDisplayName(a)}
                       {!isLive(a) && <span className="ml-2 rounded bg-slate-200 px-1.5 py-0.5 text-xs font-medium text-slate-700">{a.record_status}</span>}
                     </Link>
+                    {assetDisplayName(a) !== a.name && <Clip className="text-xs text-slate-500">Source: {a.name}</Clip>}
                     {/* What the hidden columns would say, on a narrow screen. */}
                     <Clip className="text-xs text-slate-500 sm:hidden" title={`${a.type} · ${a.key}`}>{a.type} · {a.key}</Clip>
                     {showKeys && !columns.show("key") && <Clip className="hidden font-mono text-xs text-slate-400 sm:block">{a.key}</Clip>}

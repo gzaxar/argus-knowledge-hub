@@ -3872,3 +3872,13 @@ export const serviceDeskApi = {
     request<AdminService>(`${desk(siteId)}/request-types/${uid}`, { method: "PUT", body: json(input) }),
   myAuthorizations: () => request<AdminService[]>("/v1/admin/sites/service-desk/authorizations"),
 };
+
+/** Prevent a partial import from becoming a full import on an older backend. */
+export async function requireJiraTypeFilter(): Promise<void> {
+  try {
+    const result = await request<{ jira_object_type_names?: boolean }>("/v1/imports/capabilities");
+    if (!result.jira_object_type_names) throw new Error("unsupported");
+  } catch {
+    throw new Error("The connected backend does not confirm Jira object-type filtering. Update the local backend before saving this filtered import.");
+  }
+}

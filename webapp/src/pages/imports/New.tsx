@@ -1,3 +1,5 @@
+import { JiraObjectTypeFilter, parseObjectTypes } from "../../components/imports/JiraObjectTypeFilter";
+import { requireJiraTypeFilter } from "../../api/client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -45,6 +47,7 @@ export function ImportConfigForm() {
   const [confluenceAuthMode, setConfluenceAuthMode] = useState<"pat" | "cloud_basic">("pat");
   const [confluenceEmail, setConfluenceEmail] = useState("");
   const [jiraSchemaId, setJiraSchemaId] = useState("");
+  const [jiraObjectTypes, setJiraObjectTypes] = useState("");
 
   const [jql, setJql] = useState("");
   const [spaceKey, setSpaceKey] = useState("");
@@ -91,6 +94,8 @@ export function ImportConfigForm() {
     if (existing.data.source === "jira") {
       setBaseUrl(param("base_url"));
       setJiraSchemaId(param("jira_schema_id"));
+      const types = existing.data.params.object_type_names;
+      setJiraObjectTypes(Array.isArray(types) ? types.filter((s): s is string => typeof s === "string").join(", ") : "");
     } else if (existing.data.source === "confluence") {
       setConfluenceAuthMode(param("auth_mode") === "cloud_basic" ? "cloud_basic" : "pat");
       setConfluenceEmail(param("email"));
@@ -129,13 +134,15 @@ export function ImportConfigForm() {
   }, [existing.data]);
 
   const saveMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
+      if (source === "jira" && parseObjectTypes(jiraObjectTypes).length) await requireJiraTypeFilter();
       const config =
         source === "jira"
           ? {
               source: "jira" as const,
               base_url: baseUrl.replace(/\/+$/, ""),
               jira_schema_id: jiraSchemaId,
+              object_type_names: parseObjectTypes(jiraObjectTypes),
               ...(jiraPat ? { pat: jiraPat } : {}),
             }
           : source === "confluence"
@@ -440,10 +447,11 @@ export function ImportConfigForm() {
                 <input
                   value={jiraSchemaId}
                   onChange={(e) => setJiraSchemaId(e.target.value)}
-                  placeholder="32"
+                  placeholder="44"
                   required
                   className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
                 />
+                <JiraObjectTypeFilter value={jiraObjectTypes} onChange={setJiraObjectTypes} />
               </div>
             ) : (
               <>

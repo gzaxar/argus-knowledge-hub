@@ -35,6 +35,22 @@ cannot make other tokens: that needs you, signed in.
 
 Revoke a token from the same list as soon as it is not needed or may have leaked.
 
+## Choose the installation for an API script
+
+Create a personal token in the installation whose API the script will call. A token made in a cloud
+database is not automatically recognised by a separate local database. In the browser, check the active
+connection profile's API base URL as well as the workspace; a locally served frontend can use a remote
+API when that profile is selected.
+
+For a document-to-equipment audit, allow **Read** on **Equipment** and **Documents**. Creating direct
+document associations also requires **Modify** on documents and the corresponding permissions of your
+account. Copy only the token value when a script prompts for it, without quotation marks or the word
+Bearer. Do not place the token in an exported mapping CSV.
+
+A **401** means authentication was not accepted: check the token value, expiry/revocation, account and
+API installation. A **403** normally means the identity was accepted but lacks a required permission,
+scope or resource access. An API health check can succeed without proving that the token is valid.
+
 ## Robot tokens
 
 A robot token is for a **machine** that works for a workspace: a control room's daily-logbook uploader,

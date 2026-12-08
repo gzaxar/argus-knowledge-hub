@@ -1,7 +1,7 @@
 ---
 title: Equipment (assets)
 summary: Registering equipment and positions, types and attributes, relations, labels and QR codes, attachments, history and provenance, bulk changes.
-keywords: [asset, assets, equipment, object, record, type, schema, attribute, relation, label, labels, qr code, serial, barcode, scan, history, provenance, bulk change, catalogue, position, installation, spare, lifecycle, custody, attachment, photo, video, related by meaning, duplicate]
+keywords: [asset preview, display name, IP name, link assets, link existing document, asset, assets, equipment, object, record, type, schema, attribute, relation, label, labels, qr code, serial, barcode, scan, history, provenance, bulk change, catalogue, position, installation, spare, lifecycle, custody, attachment, photo, video, related by meaning, duplicate]
 order: 30
 ---
 
@@ -17,6 +17,60 @@ a **type**, which decides its attributes.
 - **Ask ARGUS** answers in your own words ("which ion pumps are in the gun area?").
 - On the phone, **Scan label** reads its QR code, barcode, serial or printed nameplate; the **Assets** tab
   browses, searches and sorts the workspace's equipment (see *The mobile app (ARGUS Field)*).
+
+## Browse an asset and its documents
+
+The **Details** presentation keeps the type tree, a result list with pictures, and the selected object's
+preview together. The first result opens automatically. Choose another object to see its details,
+documents, connections or history; **Full record** opens the complete editing and administration page.
+On narrower screens the results and preview stack. **Table** retains the sortable list and bulk selection.
+Search and type filters apply to both presentations; the preview follows the current result page.
+
+The browser, pickers and record heading show the stored **Name** exactly as supplied by Jira on import,
+including address-only labels. A **Local alias** stays searchable but does not replace a non-empty original
+name. It is a fallback when the original name is empty. Existing aliases are not deleted. Jira re-imports
+retain this local alias; other importers and catalogue migrations are not covered by that preservation rule.
+This changes presentation only: it does not refresh stale names from Jira or rename document titles.
+
+The **Documents** section (previously labelled Knowledge) shows documents applicable directly or through
+the product, type or service. **Link existing document** lets a document editor choose an active document
+owned by the current workspace. From a document's **Link assets** control, select one or several live
+objects and link them together. These are explicit document-to-object links; titles and network address
+changes do not break them. Successful links appear on both records; a partly failed batch keeps only the
+failed selection for retry. Use the document's existing **Links** list to remove a direct association.
+Access to documents and permission to modify them remain required. These changes do not assign documents
+automatically from filenames, IP addresses or similar names, and do not rewrite the Markdown body.
+
+## Use the browser with existing imported objects
+
+The detail browser uses records already saved in the selected workspace. Switching from Table to Details
+requires no Jira re-import. A deployment of the browser changes the presentation; it does not rename the
+saved objects, replace their keys, or automatically create document associations.
+
+1. Open **Assets** and choose a type in the left tree.
+2. Choose **Details**. The first object on the visible result page opens automatically.
+3. Select an object in the thumbnail list. **Details** shows its available attributes and picture;
+   **Documents** shows applicable documentation; **Connections** shows recorded relations.
+4. Open **Comments & history** for comments and retained imported/local history. Use **Provenance** for
+   the separate ledger. What was not imported is not reconstructed by this view.
+5. Choose **Full record** for the complete record, or **Edit** when your permissions allow changes.
+
+Names and pictures come from stored data. If Jira originally labels an object with an IP address, the
+browser keeps that label. A small imported icon can look blurred at preview size; changing the browser
+layout does not obtain a higher-resolution source photograph. Searching a local alias still finds the
+object while the list and heading show its original name.
+
+A document and an asset can have different names. A procedure can describe several objects, and an
+object can have several procedures or manuals. Link the existing records after checking the document's
+scope; a similar title or a mention in the text is only evidence to review, not an automatic association.
+A procedure restricted to one device should be linked to that device, rather than every object of its type.
+
+Local and cloud installations can contain different records, UIDs and versions of this interface.
+Verify which installation and workspace you are using. Links made in a local test stay local. When
+preparing batch links through the API, generate the inventory and proposed pairs in the target
+installation, review them, and apply only confirmed pairs. Do not copy a local UID mapping into a
+separate cloud database. There is no CSV batch-linking control in this asset preview; a separate API
+script must use the same permission checks and existing-relation checks as the application.
 
 ## Register a new asset
 
@@ -198,3 +252,21 @@ workspace changes it.
 - **Assets → Global values**: shared lists (statuses, priorities…) used by many types.
 - **Assets → Equipment classes**: the classes of equipment with no type of its own (*Other Equipment*), and
   when one deserves a type.
+
+## Asset preview actions and machine placement
+
+The asset preview offers **Add comment**, **Object graph**, **QR code**, **Follow** (for a signed-in person),
+print/export through the existing export menu, and **Place / show on plan**. Comments are written to
+ARGUS, not posted back to Jira. **Comments & history** displays retained imported/local history details;
+**Provenance** remains a separate ledger view. Imported descriptions use the document sanitizer rather
+than displaying source HTML tags as text. The object graph shows recorded relations, not physical geometry.
+A limited Jira import may lack relation targets, so importing only cameras does not recreate a rack graph.
+
+An asset's **Indoor** controls place it in a room/on a plan. The place's full record can receive a plan
+image, SVG, PDF, DXF or DWG through **Add a plan**. Plan layers show placed records; **3D view** presents
+simplified geometry based on stored placement, dimensions, floor heights and rack units. A schematic
+background is not a surveyed floor plan: do not infer metre distances or precise 3D positions from its
+screen coordinates. Beam-model component bindings and physical placements are separate concepts.
+Only confirmed asset UIDs should be bound to reference symbols. Software, models, spare stock and
+unlocated records are not automatically placed along the beamline. Keep unmatched devices unplaced
+until their location or symbol association is confirmed.

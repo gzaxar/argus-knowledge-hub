@@ -28,6 +28,7 @@ import { TransferItemAction } from "../../components/TransferItemAction";
 import { effectiveAttributes, inheritedKeys, oneVendorField } from "../../lib/schemaAttributes";
 import { empty } from "../../components/AttributeFields";
 import { ModelComponents } from "../../components/ModelComponents";
+import { assetDisplayName } from "../../lib/assetPresentation";
 import { AssetContextPanel } from "../../components/hub/ContextPanels";
 import { SemanticRelated } from "../../components/SemanticRelated";
 import { LocationCard } from "../../components/LocationCard";
@@ -261,7 +262,7 @@ export function AssetDetail() {
           />
           <div className="min-w-0">
             <h1 className="flex flex-wrap items-center gap-2 break-words text-xl font-semibold text-slate-900 sm:text-2xl">
-              {a.name}
+              {assetDisplayName(a)}
               {a.is_global && (
                 <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-700">
                   Global
@@ -275,6 +276,7 @@ export function AssetDetail() {
                 </span>
               )}
             </h1>
+            {assetDisplayName(a) !== a.name && <p className="text-xs text-slate-500">Source name: {a.name}</p>}
             <p className="break-all text-sm text-slate-500 sm:break-normal">
               {showKeys && <>{a.key} · </>}
               {/* The type, once, opening its definition: "Ion Pump · schema: Ion Pump" said it twice. */}
