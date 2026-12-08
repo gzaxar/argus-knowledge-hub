@@ -48,6 +48,12 @@ def list_imports(
     return db.scalars(stmt).all()
 
 
+@router.get("/capabilities")
+def import_capabilities(workspace_id: str = Depends(require_permission("create"))):
+    # The new UI must never silently submit a filter to an older server that ignores it.
+    return {"jira_object_type_names": True}
+
+
 @router.get("/{uid}", response_model=ImportJobOut)
 def get_import(
     uid: str, workspace_id: str = Depends(require_permission("read")), db: Session = Depends(get_db)
@@ -96,6 +102,7 @@ def create_import(
         background_tasks.add_task(
             run_jira_import,
             job.uid, workspace_id, body.base_url, body.pat, body.jira_schema_id, body.merge_strategy,
+            **({"object_type_names": body.object_type_names} if body.object_type_names else {}),
         )
     elif isinstance(body, JiraIssueImportRequest):
         background_tasks.add_task(

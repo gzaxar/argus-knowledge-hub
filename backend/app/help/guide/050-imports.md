@@ -406,3 +406,15 @@ person's value (default), take the source's, or take whichever is newer.
 
 Re-run the saved configuration to update the same source. Something that disappeared from the source has not
 necessarily been removed or retired at the facility: find out before you change it by hand.
+
+## Import only selected Jira object types
+
+In a Jira objects configuration, **Object types to import** accepts exact source type names separated by
+commas or lines, for example `Camera` or `Camera, Chiller`. Use `#123` for an exact object type ID where a
+name is ambiguous. A blank field preserves the full-schema import. A filtered run imports objects only
+from the selected concrete types; it does not automatically include descendants or fetch referenced
+objects in other types. It retains the schema's type definitions so the catalogue hierarchy and attribute
+definitions remain available. Relations can resolve to existing visible objects; absent reference targets
+are not invented. Unknown, ambiguous or abstract types stop the run before any source objects are written.
+The selection is saved and used again for manual or scheduled runs. The frontend checks backend support
+before saving a filtered configuration: both must be updated, or the filtered import is blocked.

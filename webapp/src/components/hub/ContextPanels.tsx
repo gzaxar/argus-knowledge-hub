@@ -14,12 +14,14 @@ import { AuditTrail, EquipmentPanel, PositionSpares } from "./EquipmentPanels";
 import { errorText, INSTALLABLE, InstallationHistory, NOT_EQUIPMENT, ProvenancePanel } from "./LedgerPanels";
 import { Card, DocumentRow, Empty, StatTile, Tabs, TicketRow, VIA_META } from "./ui";
 
+import { AssetDocumentLinker } from "../assets/AssetDocumentLinker";
+
 type AssetTab = "service" | "knowledge" | "connections" | "installations" | "equipment" | "provenance";
 const ASSET_TABS: AssetTab[] = ["service", "knowledge", "connections", "installations", "equipment", "provenance"];
 
-export function AssetContextPanel({ assetUid }: { assetUid: string }) {
+export function AssetContextPanel({ assetUid, initialTab }: { assetUid: string; initialTab?: AssetTab }) {
   const location = useLocation();
-  const initial = (location.hash.replace("#", "") as AssetTab) || "service";
+  const initial = initialTab ?? ((location.hash.replace("#", "") as AssetTab) || "service");
   const [tab, setTab] = useState<AssetTab>(ASSET_TABS.includes(initial) ? initial : "service");
   const ctx = useQuery({
     queryKey: ["hub-asset", assetUid],
@@ -29,9 +31,10 @@ export function AssetContextPanel({ assetUid }: { assetUid: string }) {
   });
 
   useEffect(() => {
+    if (initialTab) return;
     const h = location.hash.replace("#", "") as AssetTab;
     if (ASSET_TABS.includes(h)) setTab(h);
-  }, [location.hash]);
+  }, [location.hash, initialTab]);
 
   if (ctx.isLoading) return <div className="mt-6 h-40 animate-pulse rounded-lg bg-slate-100" />;
   if (!ctx.data) return null;
@@ -92,7 +95,7 @@ export function AssetContextPanel({ assetUid }: { assetUid: string }) {
             onChange={setTab}
             tabs={[
               { key: "service", label: "Service", count: c.stats.open_tickets, alert: c.stats.open_tickets > 0 },
-              { key: "knowledge", label: "Knowledge", count: c.stats.documents, alert: c.stats.documents_overdue > 0 },
+              { key: "knowledge", label: "Documents", count: c.stats.documents, alert: c.stats.documents_overdue > 0 },
               { key: "connections", label: "Connections", count: c.stats.relations },
               {
                 key: "installations",
@@ -193,6 +196,9 @@ export function AssetContextPanel({ assetUid }: { assetUid: string }) {
                 ))}
               </div>
             ))}
+
+          {tab === "knowledge" && c.access.documents && <AssetDocumentLinker key={assetUid} assetUid={assetUid}
+            linked={c.documents.filter((d) => d.via === "asset").map((d) => d.uid)} />}
 
           {tab === "installations" &&
             (c.asset.type === "Access Point" ? (

@@ -1,3 +1,4 @@
+import { ImportWarnings } from "../../components/imports/ImportWarnings";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -121,24 +122,7 @@ export function ImportStatus() {
             )}
           </div>
 
-          {data.warnings.length > 0 && (
-            <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
-              <p className="text-sm font-medium text-amber-800">
-                {data.warnings.length} constraint warning{data.warnings.length === 1 ? "" : "s"}
-              </p>
-              <p className="mt-1 text-xs text-amber-700">
-                These objects were imported anyway — their values just don't meet a
-                unique/cardinality/regex rule configured on their type.
-              </p>
-              <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto text-xs text-amber-900">
-                {data.warnings.map((w, i) => (
-                  <li key={i} className="border-t border-amber-100 pt-1 first:border-t-0 first:pt-0">
-                    {w}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          <ImportWarnings warnings={data.warnings}/>
 
           {data.status === "succeeded" && (
             <p className="mt-4 text-sm text-slate-500">

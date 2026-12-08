@@ -535,6 +535,7 @@ def run_jira_import(
     pat: str,
     jira_schema_id: str,
     merge_strategy: str = "override",
+    object_type_names: list[str] | None = None,
 ):
     db = SessionLocal()
     job = db.get(ImportJob, job_uid)
@@ -556,6 +557,11 @@ def run_jira_import(
         )
         types_resp.raise_for_status()
         object_types = types_resp.json()
+        from app.services.jira_type_filter import selected_object_type_ids
+        selected_types = selected_object_type_ids(object_types, object_type_names)
+        if selected_types is not None:
+            _record_diagnostic(job, seen_diagnostics, "partial_import",
+                "Only selected object types are imported. Other type definitions are retained; referenced objects outside the selection are not fetched.")
         _set_progress(db, job, f"Found {len(object_types)} object types")
 
         status_resp = jira.get(
@@ -667,6 +673,8 @@ def run_jira_import(
 
         for t in object_types:
             jid = t["id"]
+            if selected_types is not None and str(jid) not in selected_types:
+                continue
             if t.get("abstractObjectType"):
                 # Jira's navlist returns every descendant object when queried with an
                 # abstract type's id, not just objects of that type — crawling it here
@@ -720,6 +728,9 @@ def run_jira_import(
                     asset.name = jo.get("label") or key
                     asset.type = t["name"]
                     attributes, relation_links = _build_attribute_values(jo, attr_map)
+                    # The local display title belongs to ARGUS, not to the Jira source.
+                    from app.services.asset_presentation import preserve_display_name
+                    attributes = preserve_display_name(attributes, asset.attributes)
                     asset.attributes = attributes
 
                     # Non-fatal: Jira data doesn't always meet constraints

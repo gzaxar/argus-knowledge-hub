@@ -11,6 +11,7 @@ class JiraImportConfigParams(BaseModel):
     source: Literal["jira"]
     base_url: str
     jira_schema_id: str
+    object_type_names: list[str] = Field(default_factory=list, max_length=100)
     pat: Optional[str] = None  # omit on update to keep the stored secret
 
 

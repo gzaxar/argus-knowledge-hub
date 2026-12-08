@@ -8949,6 +8949,14 @@
             "title": "Jira Schema Id",
             "type": "string"
           },
+          "object_type_names": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Object Type Names",
+            "type": "array"
+          },
           "pat": {
             "anyOf": [
               {
@@ -8996,6 +9004,14 @@
             ],
             "title": "Merge Strategy",
             "type": "string"
+          },
+          "object_type_names": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Object Type Names",
+            "type": "array"
           },
           "pat": {
             "title": "Pat",
@@ -50952,6 +50968,74 @@
           }
         ],
         "summary": "Create Import",
+        "tags": [
+          "imports"
+        ]
+      }
+    },
+    "/v1/imports/capabilities": {
+      "get": {
+        "operationId": "import_capabilities_v1_imports_capabilities_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Import Capabilities",
         "tags": [
           "imports"
         ]

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Asset } from "../api/types";
+import { assetDisplayName, assetMatches } from "../lib/assetPresentation";
 
 /** Search-as-you-type asset picker, used for reference-attribute values.
  * `options` is expected to already be filtered to the reference's allowed
@@ -27,10 +28,10 @@ export function AssetPicker({
     const q = query.trim().toLowerCase();
     const filtered = q
       ? options.filter(
-          (a) => a.name.toLowerCase().includes(q) || a.key.toLowerCase().includes(q),
+          (a) => assetMatches(a, q),
         )
       : options;
-    return [...filtered].sort((a, b) => a.name.localeCompare(b.name)).slice(0, 30);
+    return [...filtered].sort((a, b) => assetDisplayName(a).localeCompare(assetDisplayName(b))).slice(0, 30);
   }, [options, query]);
 
   return (
@@ -38,7 +39,7 @@ export function AssetPicker({
       <div className="flex items-center gap-1">
         <input
           disabled={disabled}
-          value={open ? query : selected ? `${selected.name} (${selected.key})` : value ?? ""}
+          value={open ? query : selected ? `${assetDisplayName(selected)} (${selected.key})` : value ?? ""}
           onChange={(e) => {
             setQuery(e.target.value);
             setOpen(true);
@@ -79,7 +80,7 @@ export function AssetPicker({
               }}
               className="block w-full px-2 py-1.5 text-left text-sm hover:bg-slate-50"
             >
-              <span className="text-slate-900">{a.name}</span>{" "}
+              <span className="text-slate-900">{assetDisplayName(a)}</span>{" "}
               <span className="text-xs text-slate-400">({a.key})</span>
             </button>
           ))}
