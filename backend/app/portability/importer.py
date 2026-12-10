@@ -348,19 +348,28 @@ def _values(plan: Plan, fam: Family, row: dict, *, with_deferred: bool) -> dict:
     return out
 
 
-def _missing_refs(db: Session, fam: Family, values: dict, pending: dict) -> list[tuple[str, str]]:
-    """Foreign keys whose target is neither here nor in this import."""
+# Catalogue rows whose owner workspace may be absent here: a shared type, and the icons shared types use, come
+# from the catalogue workspace (accelerator-infn) that a selective export of one workspace does not carry. The
+# owner arrives as a stub (_ensure_owner) and the row keeps its identity.
+OWNER_STUBBED = ("types", "icons")
+
+
+def _missing_refs(db: Session, fam: Family, values: dict, pending: dict,
+                  loaded: frozenset = frozenset()) -> list[tuple[str, str]]:
+    """Foreign keys whose target is neither here nor in this import. `loaded`: the tables whose families this
+    import has already loaded - a target there is here or nowhere: one the import left out is not coming."""
     out = []
     for col in fam.model.__table__.columns:
         attr = _attr(fam, col.name)
         v = values.get(attr)
         if v is None or not col.foreign_keys:
             continue
-        if fam.name == "types" and col.name == "workspace_id":
-            continue                            # a shared type's owner comes as a stub (_ensure_owner)
+        if fam.name in OWNER_STUBBED and col.name == "workspace_id":
+            continue                            # the owner comes as a stub (_ensure_owner)
         for fk in col.foreign_keys:
-            target = _MODELS.get(fk.column.table.name)
-            if target is None or v in pending.get(fk.column.table.name, ()):
+            table = fk.column.table.name
+            target = _MODELS.get(table)
+            if target is None or (table not in loaded and v in pending.get(table, ())):
                 continue
             if db.get(target, v) is None:
                 out.append((col.name, f"{fk.column.table.name}:{v}"))
@@ -486,6 +495,8 @@ def dry_run(db: Session, plan: Plan) -> dict:
                 if missing:
                     refs.append({"family": fam.name, "key": key, "missing": missing})
                     counts[fam.name]["unresolved_reference"] += 1
+                    if _left_out(fam, missing):          # deferring leaves it out: what refers to it is missing too
+                        _not_coming(plan, fam, row, pending)
                 else:
                     counts[fam.name]["create"] += 1
                 if fam.name == "assets":
@@ -562,6 +573,18 @@ def _values_for_check(plan: Plan, fam: Family, row: dict) -> dict:
     mapped = _mapped_row(plan, fam, row)
     return {_attr(fam, c): (None if c in fam.blobs else from_json(fam.model, c, mapped.get(c)))
             for c in fam.columns if not (fam.sequenced and c == "seq")}
+
+
+def _left_out(fam: Family, missing: list[tuple[str, str]]) -> bool:
+    """A row whose missing reference cannot be left empty: deferring leaves the whole row out."""
+    nullable = {c.name: c.nullable for c in fam.model.__table__.columns}
+    return not all(nullable[c] for c, _ in missing)
+
+
+def _not_coming(plan: Plan, fam: Family, row: dict, pending: dict) -> None:
+    pk = [c.name for c in fam.model.__table__.primary_key.columns]
+    if len(pk) == 1 and pk[0] in fam.key:
+        pending.get(fam.table, set()).discard(_mapped_row(plan, fam, row).get(pk[0]))
 
 
 def _pending_keys(plan: Plan) -> dict:
@@ -734,7 +757,14 @@ def _local_key(fam: Family, obj) -> str:
     return "|".join(str(getattr(obj, _attr(fam, c))) for c in pk)
 
 
+def _loaded_before(plan: Plan, fam: Family) -> frozenset:
+    """The tables of the families this import loads before this one."""
+    names = [f.name for f in plan.families()]
+    return frozenset(f.table for f in plan.families()[:names.index(fam.name)]) if fam.name in names else frozenset()
+
+
 def _load_chunk(db: Session, plan: Plan, fam: Family, chunk: dict, pending: dict, report: dict) -> None:
+    loaded = _loaded_before(plan, fam)
     for key, row in chunk_rows(plan, fam, chunk["file"]):
         if plan.selected is not None and not _kept(plan, fam, row):
             continue
@@ -767,19 +797,19 @@ def _load_chunk(db: Session, plan: Plan, fam: Family, chunk: dict, pending: dict
             report["updated"] += 1
             continue
         values = _values(plan, fam, row, with_deferred=False)
-        missing = _missing_refs(db, fam, values, pending)
+        missing = _missing_refs(db, fam, values, pending, loaded)
         if missing:
             if (plan.decisions.get("unresolved_references") or "block") != "defer":
                 raise ImportBlocked(f"{fam.name} {key} refers to what is neither here nor in the archive",
                                     "unresolved_reference", {"family": fam.name, "key": key, "missing": missing})
-            nullable = {c.name: c.nullable for c in fam.model.__table__.columns}
-            if not all(nullable[c] for c, _ in missing):
+            if _left_out(fam, missing):
+                _not_coming(plan, fam, row, pending)
                 report["deferred"].append({"family": fam.name, "key": key, "missing": missing, "row": "left out"})
                 continue
             for c, _ in missing:
                 values[_attr(fam, c)] = None
             report["deferred"].append({"family": fam.name, "key": key, "missing": missing, "row": "loaded"})
-        if fam.name == "types":
+        if fam.name in OWNER_STUBBED:
             _ensure_owner(db, plan, values.get("workspace_id"))
         signed_in = _signed_in_here(db, values) if fam.name == "identities" else None
         if signed_in is not None:
@@ -833,7 +863,7 @@ def _take_over(db: Session, here, archived) -> None:
 
 
 def _ensure_owner(db: Session, plan: Plan, ws: Optional[str]) -> None:
-    """A shared type's owner workspace, when this instance does not have it: a stub, so the type
+    """A shared type's or icon's owner workspace, when this instance does not have it: a stub, so the type
     keeps its identity. It appears with the rest of the import, at promotion."""
     if not ws or db.get(Workspace, ws) is not None:
         return
