@@ -2088,3 +2088,56 @@ def test_a_workspaces_packages_travel_so_it_shows_the_same_pages(dbs, env):
                                                        WorkspacePackage.package_id == "accelerator"))
         assert row is not None and row.version == "2.3.0"
         assert workspace_capabilities(db, s.ws)["features"]["beam_model"]
+
+
+def test_a_selective_import_brings_the_shared_icons_its_types_use(dbs, env):
+    """A shared type and the icon it shows belong to the catalogue workspace, which a selective import does not
+    choose. Both come, under a stub owner; before, the icon was left out as an unresolved reference while the type
+    that names it was loaded, and the load stopped on schemas_icon_uid_fkey (the ELI clone of 2026-12-10)."""
+    from app.models.icon import Icon
+    from app.models.schema import Schema
+    src, dst = dbs(), dbs()
+    s = populate(src, env.tmp)
+    picture = env.tmp / "pump.svg"
+    picture.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+    cat, icon, typ = f"cat-{secrets.token_hex(3)}", str(uuid.uuid4()), f"type-{secrets.token_hex(3)}"
+    with Session(src) as db:
+        db.add(Workspace(id=cat, name="Catalogue", is_global=True))
+        db.flush()
+        db.add(Icon(uid=icon, name="Pump", filename="pump.svg", mime_type="image/svg+xml", file_size=40,
+                    storage_path=str(picture), is_global=True, workspace_id=cat))
+        db.flush()
+        db.add(Schema(uid=typ, name="Shared pump", is_concrete=True, attributes=[], icon_uid=icon, is_global=True,
+                      workspace_id=cat))
+        db.commit()
+    with Session(src) as db:
+        exp = service.create_export(db, "alice", mode="full", workspaces=[], classifications=[],
+                                    destination={"repository": "escrow", "artifact_store": "vault"},
+                                    decisions={"opaque_blobs": "approve_opaque"}, cfg=env.cfg("src"),
+                                    identity_profile="full_identity")
+        service.analyse_export(db, exp, "alice", env.cfg("src"))
+        service.approve_export(db, exp, "bob", admin=True, fresh_auth=True, cfg=env.cfg("src"))
+        db.commit()
+        service.generate_export(src, db, exp, "bob", env.cfg("src"))
+        service.publish_export(db, exp, "bob", env.cfg("src"))
+        db.commit()
+        tag = exp.git["tag"]
+    run_import(dst, env, tag, mode="selective", root="sel", decisions={"select_workspaces": [s.inv],
+                                                                       "unresolved_references": "defer"})
+    with Session(dst) as db:
+        assert db.get(Icon, icon) is not None and db.get(Schema, typ).icon_uid == icon
+        assert db.get(Workspace, cat) is not None
+
+
+def test_a_row_left_out_by_defer_is_missing_for_what_refers_to_it():
+    """The dry run and the load agree: once deferring leaves a row out, a later row naming it sees it missing."""
+    from app.portability.families import BY_NAME
+    fam = BY_NAME["types"]
+    pending = {"icons": {"i-1"}}
+    assert importer._missing_refs(None, fam, {"icon_uid": "i-1"}, pending) == []
+    # Loaded already, and not here: missing, whatever the archive listed.
+    class NoDb:
+        def get(self, *a):
+            return None
+    assert importer._missing_refs(NoDb(), fam, {"icon_uid": "i-1"}, pending, frozenset({"icons"})) == \
+        [("icon_uid", "icons:i-1")]
