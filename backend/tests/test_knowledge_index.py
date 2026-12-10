@@ -248,6 +248,41 @@ def test_a_shared_record_is_listed_only_when_it_is_about_as_close_as_the_workspa
         db.close()
 
 
+def test_with_nothing_of_its_own_a_shared_record_must_be_truly_close(world):
+    """A new workspace: nothing of its own is close to its record. Another workspace's shared records are listed only
+    when they are truly about the same thing — not the noise of two short texts."""
+    db = SessionLocal()
+    other, t = world["other"], secrets.token_hex(3)
+    lonely = f"kn-lonely-{t}"
+    db.add(Workspace(id=lonely, name="New"))
+    db.flush()
+    body = "# Isolate\nClose the gate valves.\n\n# Replace\nReplace the ion pump and bake the sector."
+    for uid, owner, shared, title, text_ in (
+            (f"{lonely}-MINE", lonely, False, "Ion pump replacement", body),
+            (f"{other}-SAME", other, True, "Ion pump replacement", body),
+            (f"{other}-NOISE", other, True, "Rack cabling", "Close the rack door and label the cables.")):
+        d = Document(uid=uid, workspace_id=owner, code=f"{uid[-5:]}-{t}", title=title, is_global=shared)
+        db.add(d)
+        db.flush()
+        r = DocumentRevision(uid=f"{uid}-r1", document_uid=uid, revision_number=1, state="published",
+                             body_markdown=text_)
+        db.add(r)
+        db.flush()
+        d.current_revision_uid = r.uid
+    db.commit()
+    db.close()
+    run(world, lonely)
+    run(world, other)
+    db = SessionLocal()
+    try:
+        found = ki.related(db, lonely, "document", f"{lonely}-MINE", min_score=0.05)
+        got = {r["uid"]: r["score"] for r in found["related"]}
+        assert f"{other}-SAME" in got, "the same procedure, shared, is listed"
+        assert f"{other}-NOISE" not in got, "a shared record only loosely alike is not"
+    finally:
+        db.close()
+
+
 def test_the_semantic_graph_through_the_api(world):
     from fastapi.testclient import TestClient
     from app.main import app

@@ -3,6 +3,7 @@ import RackEditor from "./pages/racks/RackEditor";
 import { CensusStart, CensusSurvey } from "./pages/racks/Census";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useCurrentWorkspaceId } from "./api/useCurrentWorkspaceId";
+import { NotFound } from "./pages/NotFound";
 import { TokenGate } from "./auth/TokenGate";
 import { AdminShell } from "./layout/AdminShell";
 import { AppShell } from "./layout/AppShell";
@@ -277,6 +278,7 @@ export function App() {
           <Route path="/admin/migration" element={<MigrationPage />} />
           <Route path="/admin/portability/exports/:id" element={<ExportDetailPage />} />
           <Route path="/admin/portability/imports/:id" element={<ImportDetailPage />} />
+          <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
     </TokenGate>

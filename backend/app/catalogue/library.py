@@ -243,6 +243,10 @@ def _entry(lib: Index, cid: str, kind: str, eid: str) -> Optional[Entry]:
     if kind == "model":                                   # the file it is in, when the index knows it
         known = next((i.file for i in lib.items if i.catalogue_id == eid and i.collection == cid), None)
         files = [known] if known in files else files
+    else:
+        # A vendor is never in a model shard (models/<vendor>.yaml holds models only): reading the NetBox library's
+        # shards — megabytes of YAML — to find one vendor made adding a model take most of a minute.
+        files = [f for f in files if not f.startswith("models/")]
     for rel in files:
         for item in _read(lib.collections[cid]["path"] / str(rel)).get(f"{kind}s") or []:
             if isinstance(item, dict) and str(item.get("id")) == eid:

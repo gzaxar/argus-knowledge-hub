@@ -26,6 +26,8 @@ finds the other records whose written passages are closest in meaning to its own
 - only what you may read: restricted records, other workspaces' private documents and *riservato* documents
   never appear;
 - equipment with nothing written about it yet is compared by its key, name, type and description.
+- what other workspaces share (the catalogue's models, say) is listed only when it is about as close as the
+  workspace's own best match; with nothing of its own to compare with, only when it is truly close (0.6 or more).
 
 Where to see it:
 

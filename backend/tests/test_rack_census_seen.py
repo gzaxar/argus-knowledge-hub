@@ -87,6 +87,9 @@ def test_a_rack_of_units_taken_as_read_is_saved_with_the_rack_and_its_photo(site
         front = s["rack"]["seen"]["photo"]
         assert all(front in m.evidence["photos"] and m.evidence["values"]["name"]["source"] == "rack photo" for m in rows)
         assert db.get(Asset, out["rack"]["uid"]).attributes["rack_units"] == 42
+        # Each unit says it is in the rack, as mounting it through the editor does: nothing left to "Locate".
+        from app.services import racks
+        assert out["notes"] == [] and racks.elevation(db, db.get(Asset, out["rack"]["uid"]))["not_located"] == []
     finally:
         db.close()
 
