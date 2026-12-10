@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { schemasApi } from "../../api/client";
 import type { Asset } from "../../api/types";
 import { assetDisplayName, assetNeedsName, assetText, selectedAsset } from "../../lib/assetPresentation";
 import { AssetContextPanel } from "../hub/ContextPanels";
-import { AssetPicture } from "./AssetPicture";
+import { AssetPicture, AssetPreviewPicture } from "./AssetPicture";
 import { AssetDescription } from "./AssetDescription";
 import { AssetActivity } from "./AssetActivity";
 import { AssetPreviewActions } from "./AssetPreviewActions";
@@ -19,21 +21,23 @@ function Summary({ asset, all }: { asset: Asset; all: Asset[] }) {
     ["Location", attrs.location ?? attrs.area], ["Rack", attrs.rack], ["Model", attrs.model],
     ["Serial", attrs.serial_number ?? attrs.serial], ["MAC", attrs.mac ?? attrs.mac_address], ["Hostname", attrs.hostname ?? attrs.fqdn],
     ["Network address", attrs.ip ?? attrs.address], ["Source name", asset.name], ["Key", asset.key]];
-  return <div className="grid gap-5 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(150px,40%)]">
-    <div className="min-w-0">
+  return <div className="flex flex-col gap-5 p-4 sm:flex-row">
+    <div className="min-w-0 flex-1">
       <AssetDescription value={attrs.description}/>
       <dl className="space-y-3 text-sm">{fields.filter(([, value]) => assetText(value)).map(([label, value]) =>
         <div key={label} className="grid grid-cols-[7rem_minmax(0,1fr)] gap-2">
           <dt className="text-slate-500">{label}</dt><dd className="min-w-0 break-words">{resolve(value)}</dd>
         </div>)}</dl>
     </div>
-    <AssetPicture asset={asset} large />
+    <div className="empty:hidden sm:w-2/5 sm:shrink-0"><AssetPreviewPicture asset={asset} /></div>
   </div>;
 }
 
 export function AssetSplitView({ rows, allAssets, scope, canModify, canComment = canModify, workspaceId }: {
   rows: Asset[]; allAssets: Asset[]; scope: string; canModify: boolean; canComment?: boolean; workspaceId?: string | null;
 }) {
+  const schemas = useQuery({ queryKey: ["schemas"], queryFn: schemasApi.list, staleTime: 60_000 });
+  const icons = useMemo(() => new Map((schemas.data ?? []).map((s) => [s.uid, s.icon_uid])), [schemas.data]);
   const [selection, setSelection] = useState<{ scope: string; uid: string } | null>(null);
   const asset = selectedAsset(rows, selection?.scope === scope ? selection.uid : null);
   const [tab, setTab] = useState("details");
@@ -51,7 +55,7 @@ export function AssetSplitView({ rows, allAssets, scope, canModify, canComment =
       {rows.map((row) => <button key={row.uid} type="button" aria-current={row.uid === asset.uid ? "true" : undefined}
         onClick={() => setSelection({ scope, uid: row.uid })}
         className={`flex w-full items-center gap-3 border-b border-slate-100 px-3 py-3 text-left hover:bg-sky-50 ${row.uid === asset.uid ? "bg-sky-50 ring-1 ring-inset ring-sky-300" : ""}`}>
-        <AssetPicture asset={row} /><span className="min-w-0">
+        <AssetPicture asset={row} typeIcon={icons.get(row.schema_uid)} /><span className="min-w-0">
           <span className="block break-words text-sm font-semibold text-slate-900">{assetDisplayName(row)}</span>
           <span className="block truncate text-xs text-slate-500">{row.type} · {row.name}</span>
           <span className="block truncate font-mono text-[11px] text-slate-400">{row.key}</span>

@@ -55,6 +55,11 @@ saved objects, replace their keys, or automatically create document associations
    the separate ledger. What was not imported is not reconstructed by this view.
 5. Choose **Full record** for the complete record, or **Edit** when your permissions allow changes.
 
+Beside the details, the preview shows what best pictures the object: its own picture (set from one of its
+attachments); for a place, its floor plan; for a rack, what is mounted in it; otherwise the first picture among its
+attachments. With none of these there is no picture box. In the result list an object without a picture of its own
+shows its type's icon.
+
 Names and pictures come from stored data. If Jira originally labels an object with an IP address, the
 browser keeps that label. A small imported icon can look blurred at preview size; changing the browser
 layout does not obtain a higher-resolution source photograph. Searching a local alias still finds the

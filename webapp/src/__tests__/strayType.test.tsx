@@ -59,7 +59,7 @@ describe("a facility's asset list", () => {
     vi.spyOn(assetsApi, "list").mockResolvedValue([
       asset("mine", "SPARC pump", "sparc", "lnf:area", "Vacuum Pump"), asset("e6a", "Edificio 6a", "lnf", "lnf:area"),
       asset("pm", "Some model", "catalogue", "lnf:area", "Product Model")]);
-    renderWith(<AssetSearch />, { cache: { '["me"]': { ...me, workspace_id: "sparc" } } });
+    renderWith(<AssetSearch />, { path: "/assets?layout=table", cache: { '["me"]': { ...me, workspace_id: "sparc" } } });
     expect(await screen.findByText("Edificio 6a")).toBeInTheDocument();
     expect(screen.getByText("SPARC pump")).toBeInTheDocument();
     expect(screen.queryByText("Some model")).not.toBeInTheDocument();       // shared by the catalogue, not the site
