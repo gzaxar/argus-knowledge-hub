@@ -9,7 +9,7 @@ import type {
   ExportView,
   ImportView,
   OriginChainCheck,
-  PortabilityConfig, PortabilityJob, PortabilitySchedule, PortabilitySetup, SetupRepository,
+  PortabilityConfig, PortabilityFollow, PortabilityJob, PortabilitySchedule, PortabilitySetup, SetupRepository,
   ProvenanceView,
   ReconciliationReport,
 } from "./portabilityTypes";
@@ -1848,6 +1848,15 @@ export const portabilityApi = {
     request<void>(`${P}/schedules/${encodeURIComponent(id)}`, { method: "DELETE" }),
   runSchedule: (id: string) =>
     request<{ job: PortabilityJob }>(`${P}/schedules/${encodeURIComponent(id)}/run`, { method: "POST" }),
+  follows: () => request<PortabilityFollow[]>(`${P}/follows`),
+  createFollow: (body: { import_id: string; every_minutes: number }) =>
+    request<PortabilityFollow>(`${P}/follows`, { method: "POST", body: json(body) }),
+  changeFollow: (id: string, body: { enabled?: boolean; every_minutes?: number }) =>
+    request<PortabilityFollow>(`${P}/follows/${encodeURIComponent(id)}`, { method: "PUT", body: json(body) }),
+  removeFollow: (id: string) =>
+    request<void>(`${P}/follows/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  runFollow: (id: string) =>
+    request<{ job: PortabilityJob }>(`${P}/follows/${encodeURIComponent(id)}/run`, { method: "POST" }),
   setup: () => request<PortabilitySetup>(`${P}/setup`),
   addRepository: (body: { name: string; url: string; provider?: string | null; token?: string | null }) =>
     request<SetupRepository>(`${P}/setup/repositories`, { method: "POST", body: json({ ...body, confirm: true }) }),

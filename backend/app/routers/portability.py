@@ -871,4 +871,82 @@ def run_schedule(schedule_id: str, identity=Depends(get_identity), db: Session =
         return out
     return _background("schedule", schedule_id, "run-schedule", actor_of(person), run)
 
+
+# --------------------------------------------------------------------------- followed repositories
+
+class FollowIn(BaseModel):
+    import_id: str
+    every_minutes: int = Field(60, description="at least 15, at most 31 days")
+
+
+class FollowChangeIn(BaseModel):
+    enabled: Optional[bool] = None
+    every_minutes: Optional[int] = None
+
+
+def _follow(db: Session, follow_id: str):
+    from app.models.portability import PortabilityFollow
+    f = db.get(PortabilityFollow, follow_id)
+    if f is None:
+        raise HTTPException(status_code=404, detail="Follow not found")
+    return f
+
+
+@config_router.get("/follows")
+def list_follows(identity=Depends(get_identity), db: Session = Depends(get_db)):
+    """Git repositories whose increments are imported here as they are published (app/portability/follows.py)."""
+    from app.models.portability import PortabilityFollow
+    from app.portability import follows
+    _admin(identity)
+    return [follows.view(f) for f in db.scalars(select(PortabilityFollow).order_by(PortabilityFollow.created_at))]
+
+
+@config_router.post("/follows", status_code=201)
+def create_follow(body: FollowIn, identity=Depends(get_identity), db: Session = Depends(get_db)):
+    """Import, every `every_minutes`, each increment published after a finalized Git import's export. Setting it is
+    the standing approval of those imports, uninspected files included: an administrator."""
+    from app.portability import follows
+    person = _admin(identity)
+    imp = _import(db, body.import_id, identity)
+    f = _guard(lambda: follows.create(db, imp, actor_of(person), every_minutes=body.every_minutes, admin=True,
+                                      cfg=service.config()))
+    return _commit(db, follows.view(f))
+
+
+@config_router.put("/follows/{follow_id}")
+def change_follow(follow_id: str, body: FollowChangeIn, identity=Depends(get_identity),
+                  db: Session = Depends(get_db)):
+    """Stop or start following, or change how often."""
+    from app.portability import follows
+    person = _admin(identity)
+    f = _follow(db, follow_id)
+    _guard(lambda: follows.change(db, f, actor_of(person), enabled=body.enabled, every_minutes=body.every_minutes))
+    return _commit(db, follows.view(f))
+
+
+@config_router.delete("/follows/{follow_id}", status_code=204)
+def delete_follow(follow_id: str, identity=Depends(get_identity), db: Session = Depends(get_db)):
+    """Stop following. What was imported stays."""
+    from app.portability import follows
+    person = _admin(identity)
+    follows.remove(db, _follow(db, follow_id), actor_of(person))
+    db.commit()
+    return Response(status_code=204)
+
+
+@config_router.post("/follows/{follow_id}/run", status_code=202)
+def run_follow(follow_id: str, identity=Depends(get_identity), db: Session = Depends(get_db)):
+    """Run it now, in the background, as its next run would."""
+    from app.portability import follows
+    person = _admin(identity)
+    _follow(db, follow_id)
+
+    def run(s: Session):
+        from app.models.portability import PortabilityFollow
+        out = follows.run_now(db_engine, s, s.get(PortabilityFollow, follow_id), service.config())
+        if out["outcome"] == "failed":
+            raise service.ServiceError(out["message"], "follow_run_failed", 409)
+        return out
+    return _background("follow", follow_id, "run-follow", actor_of(person), run)
+
 ROUTERS = (config_router, exports_router, imports_router)

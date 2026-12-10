@@ -275,8 +275,8 @@ NOT_CARRIED = {
     **{t: "the signed portable archive's own records"
        for t in ("portability_chain", "portability_download_tokens", "portability_events", "portability_exports",
                  "portability_imports", "portability_jobs", "portability_origin_records", "portability_repositories",
-                 "portability_row_map", "portability_schedules", "portability_signing_keys", "portability_stores",
-                 "portability_tags_seen", "portability_trusted_keys")},
+                 "portability_row_map", "portability_schedules", "portability_follows", "portability_signing_keys",
+                 "portability_stores", "portability_tags_seen", "portability_trusted_keys")},
     **{t: "instance-wide catalogue state, not one workspace's: the target installation keeps its own"
        for t in ("equipment_classes", "equipment_class_reviews", "package_snapshots")},
     **{t: "which catalogue release this installation installed, and which of its records each catalogue id is: the "

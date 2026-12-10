@@ -363,6 +363,31 @@ export interface ProvenanceView {
             detail: Record<string, unknown> | null }[];
 }
 
+/** A Git repository's chain of increments, imported here as published (backend app/portability/follows.py). */
+export interface PortabilityFollow {
+  id: string;
+  source_import_id: string;
+  repository: string;
+  tag_prefix: string;
+  origin: string;
+  mode: string;
+  every_minutes: number;
+  enabled: boolean;
+  next_run_at: string | null;
+  running: boolean;
+  last_run_at: string | null;
+  last_outcome: "imported" | "up_to_date" | "waiting" | "failed" | null;
+  last_message: string | null;
+  last_import_id: string | null;
+  last_applied_tag: string | null;
+  failures: number;
+  runs: number;
+  imported: number;
+  created_by: string;
+  updated_by: string | null;
+  created_at: string | null;
+}
+
 /** A published Git export repeated at an interval (backend app/portability/schedules.py). */
 export interface PortabilitySchedule {
   id: string;

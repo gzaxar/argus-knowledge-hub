@@ -5,6 +5,7 @@ import { portabilityApi, problemText, workspacesApi } from "../../../api/client"
 import type { DryRunReport, ImportView, ReconciliationReport } from "../../../api/portabilityTypes";
 import { ActionButton, bytes, Details, Empty, ErrorBox, ExplanationPanel, FailedItem, IMPORT_STEPS, JobProgress, JobsPanel, KV, Labels,
   LegalHold, Mono, PolicySummary, Section, StateBadge, Steps, UninspectedList, useJob, when } from "./shared";
+import { FollowPanel } from "./Follows";
 import { DRY_RUN_OUTCOMES, familyExplanation, invariantExplanation, projectionExplanation } from "./explain";
 
 type Step = "fetch-git" | "verify" | "approve" | "execute" | "resume" | "finalize";
@@ -198,6 +199,7 @@ export function ImportDetailPage() {
         <p className="text-sm text-rose-700">The origin chain no longer verifies: open the details below (Origin chain).</p>
       )}
       {i.state === "finalized" && i.mode === "evidence" && <Evidence id={i.id} />}
+      <FollowPanel i={i} isAdmin={!!cfg.data?.is_admin} />
       <Details label="Show details: source and signature, verification, archive, jobs, origin chain, audit, retention">
           <div className="grid gap-4 lg:grid-cols-2">
             <Section title="Source and signature">
