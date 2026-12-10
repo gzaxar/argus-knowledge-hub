@@ -331,6 +331,10 @@ function RackPart({ c, editable, run, hint, setHint }: {
   const [name, setName] = useState(String(v.name ?? ""));
   const [key, setKey] = useState(String(v.key ?? ""));
   const [units, setUnits] = useState(String(v.units ?? ""));
+  // What the survey now holds — taken from the photo ("Record the rack itself too"), or kept — shows in the fields.
+  useEffect(() => { setName(String(v.name ?? "")); }, [v.name]);
+  useEffect(() => { setKey(String(v.key ?? "")); }, [v.key]);
+  useEffect(() => { setUnits(String(v.units ?? "")); }, [v.units]);
   const [room, setRoom] = useState<{ uid: string; name: string } | null>(
     v.place_uid ? { uid: String(v.place_uid), name: "the room chosen" } : null);
   const has = (role: string) => r.photos.some((p) => p.role === role);

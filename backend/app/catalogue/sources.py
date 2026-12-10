@@ -487,6 +487,9 @@ def _build(sources: list[dict], cache: Path, out: Path) -> Path:
                     shard = d / "models" / f"{vid}.yaml"
                     if shard.is_file():                  # a vendor two folders name (an alias)
                         items = (yaml.load(shard.read_text(), Loader=_LOADER) or {}).get("models", []) + items
+                    # Once each: a model the shard already holds is not written twice (the catalogue listed every
+                    # model twice when two builds wrote the same folder).
+                    items = list({e["id"]: e for e in items}.values())
                     shard.write_text(yaml.dump({"models": sorted(items, key=lambda e: e["id"])},
                                                Dumper=_Dumper, sort_keys=False, allow_unicode=True))
                     shards.add(f"models/{vid}.yaml")

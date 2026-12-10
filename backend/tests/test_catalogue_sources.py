@@ -285,3 +285,7 @@ def test_two_requests_at_once_on_a_fresh_cache_get_one_tree(tmp_path):
     assert len(set(roots)) == 1 and (roots[0] / ".complete").is_file()
     assert problems(roots[0]) == []
     assert not [p for p in (tmp_path / "cache").iterdir() if p.name.startswith(".building-")]   # nothing left over
+    from app.catalogue.library import index
+    ids = [i.catalogue_id for i in index(roots[0]).items if i.collection == "it-devices"]
+    assert sorted(ids) == ["cisco/c9200-24t", "moxa/nport-5450"]                                    # each once
+

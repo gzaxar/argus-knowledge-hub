@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { censusApi, type Census } from "../api/client";
 import { CensusSurvey } from "../pages/racks/Census";
@@ -47,5 +47,21 @@ describe("a survey of a rack that already has units", () => {
     expect(list).toHaveTextContent("not checked in this survey");
     expect(list).not.toHaveTextContent("Server CN D03-01");
     expect(list).toHaveTextContent("Server CN D03-02");
+  });
+});
+
+describe("a new rack read from its photo", () => {
+  it("shows the name and height taken from the photo in its fields", async () => {
+    const empty: Census = { uid: "cs2", state: "open", created_by: "a", updated_at: "",
+      rack: { photos: [], proposals: {}, values: {}, candidates: [], record: null }, items: [] };
+    vi.spyOn(censusApi, "get").mockResolvedValue(empty);
+    vi.spyOn(censusApi, "review").mockResolvedValue(
+      { ok: false, missing: [], problems: [], changes: [], new_records: 0, new_rack: true, units: 42, free: {} } as never);
+    const r = renderWith(<CensusSurvey />, { path: "/racks/census/cs2" });
+    expect(await screen.findByTestId("census-rack-name")).toHaveValue("");
+    // "Record the rack itself too": the survey now holds the rack's name and height, read on the photo.
+    act(() => r.client.setQueryData(["census", ""], { ...empty, rack: { ...empty.rack, values: { name: "Armadio A1", units: 42 } } }));
+    await waitFor(() => expect(screen.getByTestId("census-rack-name")).toHaveValue("Armadio A1"));
+    expect(screen.getByTestId("census-rack-units")).toHaveValue("42");
   });
 });

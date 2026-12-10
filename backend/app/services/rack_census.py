@@ -946,11 +946,15 @@ def apply(db: Session, workspace_id: str, uid: str, identity, actor: str) -> dic
             att = db.get(Attachment, p)
             if att is not None and att.asset_uid is None:
                 att.asset_uid = asset_uid
+    # Every unit now in the rack says so in its `Located in`, as mounting it through the editor does: the census's
+    # units, and any unit there that did not say it yet. What cannot be written is reported, not hidden.
+    unlocated = racks.elevation(db, rack)["not_located"]
+    notes = racks.follow_location(db, rack, [{"op": "place", "asset_uid": u} for u in unlocated], actor)
     c.state, c.applied_at = "applied", now()
     _save(c, d)
     db.commit()
     return {"ok": True, "rack": {"uid": rack.uid, "key": rack.key, "name": rack.name}, "created": made,
-            "changes": [x["text"] for x in result["changes"]]}
+            "changes": [x["text"] for x in result["changes"]], "notes": notes}
 
 
 # --------------------------------------------------------------------------- what a client reads
