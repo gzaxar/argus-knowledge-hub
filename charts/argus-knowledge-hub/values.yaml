@@ -19,10 +19,10 @@ ingress:
 images:
   backend:
     repository: ghcr.io/infn-argus/argus-knowledge-hub-backend
-    tag: "1.35.179"
+    tag: "1.35.180"
   web:
     repository: ghcr.io/infn-argus/argus-knowledge-hub-web
-    tag: "1.35.179"
+    tag: "1.35.180"
   postgres: pgvector/pgvector:pg16-trixie
   keycloak: quay.io/keycloak/keycloak:24.0.5
 
