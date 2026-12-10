@@ -1,7 +1,7 @@
 ---
 title: Export and import (portability)
 summary: Moving workspaces or a whole instance between ARGUS installations, step by step: by downloaded file or through a GitHub or GitLab repository, and from a local ARGUS to production.
-keywords: [periodic, periodically, schedule, scheduled, recurring, every day, automatic export, rebuild, recover, recovery, disaster, lost, wiped, clean installation, reinstall, re-populate, repopulate, set-up, setup, deploy key, host key, fingerprint, register repository, export, import, portability, backup, restore, clone, migrate, migration, move, copy, transfer, git, github, gitlab, repository, escrow, escrow-dev, artifact store, signing key, trusted keys, allowed_signers, deploy key, token, checkpoint, tar, download, upload, dry run, finalize, local to production]
+keywords: [follow, following, keep up, align, alignment, mirror, sync, automatic import, periodic, periodically, schedule, scheduled, recurring, every day, automatic export, rebuild, recover, recovery, disaster, lost, wiped, clean installation, reinstall, re-populate, repopulate, set-up, setup, deploy key, host key, fingerprint, register repository, export, import, portability, backup, restore, clone, migrate, migration, move, copy, transfer, git, github, gitlab, repository, escrow, escrow-dev, artifact store, signing key, trusted keys, allowed_signers, deploy key, token, checkpoint, tar, download, upload, dry run, finalize, local to production]
 order: 130
 ---
 
@@ -146,6 +146,37 @@ by the deployment's scheduled job (`python -m app.portability scheduled`).
 
 After an import, finished files (quarantine, staging, evidence copies) are removed by the daily cleanup
 (after one day in production).
+
+## Keep up with a repository (follow it)
+
+Another installation publishes its workspace periodically (see *Repeat an export periodically*): the repository
+holds its first export and then a chain of increments, one per run. This installation can import them as they
+appear, so it stays aligned without anybody importing each one by hand.
+
+1. Import the chain's first export once, by hand, and **finalize** it (*Import, step by step*). A *clone* or a
+   *selective* import can be followed; a merge or restore cannot (each needs a second person).
+2. On that import's page, **Keep up with the repository**: choose how often to look (every 15 minutes, hour, 6
+   hours or day) and **Follow this repository**.
+
+Each run lists the repository's increments of that chain (tags `export/increment/<workspace>/…`) and imports every
+one published after the last export applied here from the same origin, **in order**, each finalized before the
+next: fetched, verified, dry-run, approved, loaded, reconciled and finalized, as you would. Following is the
+**standing approval** of those imports, given by the administrator who sets it, **uninspected files included**
+(pictures and other files with no text to scan for secrets). Nothing else is relaxed:
+
+- A dry run that finds what stops it — most often a record **changed here** since the other installation wrote
+  it, which an import never overwrites — leaves that import **waiting for you** on the Portability page. Settle
+  it there (or discard it); the next run carries on from it. While it waits, nothing after it is imported.
+- A failure (a signature that does not verify, a reconciliation that does not pass) is shown on the follow;
+  **three failures in a row switch it off**. Switch it on again once the cause is fixed.
+- A run imports up to 20 increments; a longer backlog takes a few runs.
+
+**Administration → Portability → Imports** lists the followed repositories with their last run, what an import
+waits for, **On**, how often, **Run now** and **Stop following** (what was imported stays). Runs are started by
+the same scheduled job as the periodic exports.
+
+A followed workspace is the other installation's copy: change it there, not here. A change made here blocks the
+next increment that touches the same record until a person settles it.
 
 ## Set up a GitHub or GitLab repository from the web app
 
