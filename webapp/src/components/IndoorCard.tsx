@@ -2,7 +2,7 @@ import { ask } from "../lib/dialogs";
 import "leaflet/dist/leaflet.css";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { CircleMarker, MapContainer, TileLayer, Tooltip, useMapEvents } from "react-leaflet";
+import { CircleMarker, MapContainer, Polygon, TileLayer, Tooltip, useMapEvents } from "react-leaflet";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, MAP_TILES, indoorApi, placesApi, type ControlPoint, type FloorPlanView, type IndoorView, type PlanSpot, type PlaceLevel, type PlanLayersView, sitesApi, type PlacementEnding, type PlanOffer } from "../api/client";
 import type { Asset } from "../api/types";
@@ -546,8 +546,10 @@ function PlanPlacer({ plan, onDone }: { plan: FloorPlanView; onDone: () => void 
   // would move the map under the pointer while the next one is being chosen.
   // Not placed yet: the map starts where the plan's place is (its position or outline, or the place it is in), not
   // at a fixed spot — a plan of a building in Măgurele is placed on Măgurele.
-  const place = useQuery({ queryKey: ["asset-location", plan.place.uid], queryFn: () => placesApi.location(plan.place.uid),
-                           enabled: !plan.corners && !(plan.control_points ?? []).length });
+  // Its place's outline is drawn too: its corners are the points to click on the map.
+  const place = useQuery({ queryKey: ["asset-location", plan.place.uid], queryFn: () => placesApi.location(plan.place.uid) });
+  const outline = place.data?.outline ? pointsOf(place.data.outline.geometry)
+    : place.data?.derived?.outline ? pointsOf(place.data.derived.outline) : [];
   const home = useMapHome(!plan.corners && !(plan.control_points ?? []).length);
   const fit: LatLng[] = shown.corners ? pointsOf({ type: "Polygon", coordinates: [[...shown.corners, shown.corners[0]]] })
     : (plan.control_points ?? []).length ? (plan.control_points ?? []).map((p) => [p.latitude, p.longitude] as LatLng)
@@ -566,6 +568,10 @@ function PlanPlacer({ plan, onDone }: { plan: FloorPlanView; onDone: () => void 
           <MapContainer center={[41.8217, 12.6726]} zoom={17} className="h-full w-full">
             <TileLayer url={MAP_TILES.url} attribution={MAP_TILES.attribution} maxNativeZoom={MAP_TILES.maxNativeZoom} maxZoom={21} />
             <FitTo points={fit} maxZoom={20} />
+            {outline.length > 2 && (
+              <Polygon positions={outline} interactive={false} data-testid="plan-placer-outline"
+                       pathOptions={{ color: "#0f766e", weight: 2, dashArray: "6 4", fillOpacity: 0.05 }} />
+            )}
             {image.data && shown.corners && <AffineImage url={image.data} width={plan.width_px} height={plan.height_px} corners={shown.corners} opacity={0.6} />}
             {points.map((p, i) => (
               <CircleMarker key={i} center={[p.latitude, p.longitude]} radius={6} pathOptions={{ color: "#7c3aed", fillOpacity: 0.8 }}>
