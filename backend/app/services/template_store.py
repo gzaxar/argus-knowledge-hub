@@ -76,13 +76,23 @@ def version_row(db: Session, row: DocumentTemplate, version: Optional[int] = Non
     return out
 
 
+# Official texts are named by what they are: the same text has the same uid on every installation, so a document
+# made from it can be carried by a portable archive to one that kept the text itself (migration 3f8c1d7a9e20).
+OFFICIAL_NAMESPACE = uuid.UUID("6a1f0f4e-2b8d-5c3e-9a71-0d4b8e2f6c15")
+
+
+def official_uid(official_id: str, version: int, sha256: str) -> str:
+    return str(uuid.uuid5(OFFICIAL_NAMESPACE, f"{official_id}|{version}|{sha256}"))
+
+
 def snapshot_official(db: Session, t: dt.Template, actor: Optional[str] = None) -> DocumentTemplateVersion:
     """The official template's text at its version, kept (once) so it survives a newer one shipping."""
     row = db.scalar(select(DocumentTemplateVersion).where(
         DocumentTemplateVersion.official_id == t.id, DocumentTemplateVersion.version == t.version,
         DocumentTemplateVersion.sha256 == t.sha256))
     if row is None:
-        row = DocumentTemplateVersion(uid=str(uuid.uuid4()), official_id=t.id, version=t.version, source=t.source,
+        row = DocumentTemplateVersion(uid=official_uid(t.id, t.version, t.sha256), official_id=t.id,
+                                      version=t.version, source=t.source,
                                       sha256=t.sha256, created_by=actor or "argus", note="shipped with ARGUS")
         db.add(row)
         db.flush()

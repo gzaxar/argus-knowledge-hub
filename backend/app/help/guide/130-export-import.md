@@ -47,14 +47,23 @@ workspaces, their roles, who holds them, and the groups roles are granted to, wi
 values; authority policies; assets with their relations, comments, history and labels; tickets with their
 comments, history, links and watchers; documents with their revisions and relations; attachments; ticket
 workflows; **beam models** (their documents, the values along their paths and their components' bindings to
-assets); and the fact ledger with its full audit.
+assets); **places indoors** (floors, floor plans with their drawings, where each record is placed on them, what
+is mounted in each rack, and map features); **document folders** and where each document is filed, the
+workspace's **document templates** and which template each generated document came from; **activities** and
+their series; who follows a record; ticket escalations; access reviews; golden incidents; AI suggestions; equipment
+class requests; and the fact ledger with its full audit.
+
+A floor plan, or a placement on one, that belongs to a workspace the export does not include (a facility's device
+on its site's plan) stays out: export the site's workspace too.
 
 **Not carried**, to set up again on the other installation: the **AI endpoint** settings and model profiles,
 saved **import configurations** (and their tokens and history), **API tokens**, field devices, Ask ARGUS
-conversations, and the **written-knowledge index** (rebuild it on *AI endpoint → Build the index*).
+conversations, people's notification choices, location readings from phones still waiting for review, and the
+**written-knowledge index** (rebuild it on *AI endpoint → Build the index*).
 
 An archive made before a kind of data was carried simply lacks it: export again and import the new archive on
-top. Everything already imported is found identical and left as it is; only what is new is created.
+top — or, when you follow a repository, wait for its next increment: an increment carries the whole current state
+of everything but the ledger's events. Everything already imported is found identical and left as it is; only what is new is created.
 
 ## Words you will see
 

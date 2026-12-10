@@ -39,7 +39,7 @@ from sqlalchemy.orm import Session
 from app.portability import FORMAT, FORMAT_MAJOR, blob_scan, chunks, closure, secret_scan
 from app.portability.artifacts import DirectoryStore
 from app.portability.envelope import Envelope
-from app.portability.families import FAMILIES, GROUP_ORDER, SEQUENCED_TABLES, Family, Scope, to_json
+from app.portability.families import FAMILIES, GROUP_ORDER, SEQUENCED_TABLES, Family, Scope, to_json, value_of
 from app.portability.identity_policy import IdentityPolicy
 from app.portability.policy import Policy
 from app.portability.signing import Signer, sign_checkpoint
@@ -208,7 +208,7 @@ def rows_of(db: Session, fam: Family, sc: Scope, blobs: Optional["Blobs"], grant
     from app.services.visibility import Grants, redacted_attributes
     grants = Grants(grants_classes)
     for obj in db.scalars(fam.select(db, sc)):
-        row = {c: to_json(getattr(obj, _attr(fam, c))) for c in fam.columns}
+        row = {c: value_of(fam, obj, c) for c in fam.columns}
         if _withheld(fam, row, sc):
             continue
         if fam.redact and getattr(obj, "attributes", None) is not None:
@@ -745,6 +745,8 @@ def json_schemas() -> dict[str, dict]:
             s = {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
         elif isinstance(t, (JSONB, JSON)):
             s = {}
+        elif type(t).__name__ == "Geometry":         # GeoJSON (app.models.spatial)
+            s = {"type": "object"}
         elif isinstance(t, ARRAY):
             s = {"type": "array"}
         else:
