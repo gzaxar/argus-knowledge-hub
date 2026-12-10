@@ -40,7 +40,6 @@ export function AssetSearch() {
   const ws = useCurrentWorkspaceId();
   const { get, set } = useBrowseParams();
   const q = get("q");
-  const detailsView = get("layout") !== "table";
   const schemaUid = get("type") || null;
   const showRetired = get("retired") === "1";
   // A workspace at a site (docs/sites.md) sees its site's places with its own records by default.
@@ -62,6 +61,17 @@ export function AssetSearch() {
   const objectSchemas = useMemo(() => (schemas.data ?? []).filter((s) => s.applies_to === "objects"), [schemas.data]);
   const family = useMemo(() => typeFamily(objectSchemas, schemaUid), [objectSchemas, schemaUid]);
   const schema = objectSchemas.find((s) => s.uid === schemaUid);
+  // Table or Details: what the address says, else this person's last choice for this type, else what suits the type.
+  const layoutKey = `argus.layout.assets.${schemaUid ?? "all"}`;
+  const [remembered, setRemembered] = useState<Record<string, string | null>>({});
+  const stored = layoutKey in remembered ? remembered[layoutKey] : readLayout(layoutKey);
+  const asked = get("layout");
+  const detailsView = asked ? asked !== "table" : stored ? stored === "details" : picturesMatter(schema, objectSchemas);
+  const chooseLayout = (id: "details" | "table") => {
+    try { localStorage.setItem(layoutKey, id); } catch { /* this visit only */ }
+    setRemembered({ ...remembered, [layoutKey]: id });
+    set({ layout: id, page: get("page") || null });
+  };
   const attrDefs = effectiveAttributes(schema, schemas.data);
 
   // Beyond the key and the name: labels (QR codes, barcodes, former keys, aliases), serial, inventory number.
@@ -143,7 +153,7 @@ export function AssetSearch() {
           <div role="group" aria-label="Asset presentation" className="flex rounded-md border border-slate-200 bg-white p-0.5">
             {[{ id: "details", label: "Details" }, { id: "table", label: "Table" }].map((item) => (
               <button key={item.id} type="button" aria-pressed={detailsView === (item.id === "details")}
-                onClick={() => set({ layout: item.id === "table" ? "table" : null, page: get("page") || null })}
+                onClick={() => chooseLayout(item.id as "details" | "table")}
                 className={`rounded px-3 py-1.5 text-sm ${detailsView === (item.id === "details") ? "bg-slate-900 text-white" : "text-slate-600"}`}>
                 {item.label}
               </button>
@@ -256,4 +266,29 @@ export function AssetSearch() {
       {assets.data && <Pager paging={paging} noun={noun} />}
     </BrowsePage>
   );
+}
+
+/** Types whose records are best seen with their picture: cameras, and places (buildings, rooms, racks…). */
+const PICTURE_TYPES = new Set(["Camera", "Location", "Rack"]);
+
+/** Whether a type, or a type it descends from, is one of PICTURE_TYPES: then the list starts in Details. */
+export function picturesMatter(schema: { name: string; parent_schema_uid?: string | null } | undefined,
+                               schemas: { uid: string; name: string; parent_schema_uid?: string | null }[]): boolean {
+  const byUid = new Map(schemas.map((s) => [s.uid, s]));
+  const seen = new Set<string>();
+  for (let s = schema; s; s = s.parent_schema_uid ? byUid.get(s.parent_schema_uid) : undefined) {
+    if (PICTURE_TYPES.has(s.name)) return true;
+    if (!s.parent_schema_uid || seen.has(s.parent_schema_uid)) break;
+    seen.add(s.parent_schema_uid);
+  }
+  return false;
+}
+
+function readLayout(key: string): string | null {
+  try {
+    const v = localStorage.getItem(key);
+    return v === "table" || v === "details" ? v : null;
+  } catch {
+    return null;
+  }
 }
