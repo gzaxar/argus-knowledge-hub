@@ -15,13 +15,14 @@ ingress:
   # Added to every ingress of this release (rate limits, security headers…); a site's own values win.
   annotations: {}
 
+# The tags are the latest release (set by .github/workflows/release.yml), so an installation that sets none follows it.
 images:
   backend:
     repository: ghcr.io/infn-argus/argus-knowledge-hub-backend
-    tag: "1.33.0"
+    tag: "1.35.176"
   web:
     repository: ghcr.io/infn-argus/argus-knowledge-hub-web
-    tag: "1.33.0"
+    tag: "1.35.176"
   postgres: pgvector/pgvector:pg16-trixie
   keycloak: quay.io/keycloak/keycloak:24.0.5
 
