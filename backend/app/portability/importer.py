@@ -55,7 +55,7 @@ from app.models.portability import (PortabilityChainLink, PortabilityEvent, Port
                                     PortabilityRowMap)
 from app.models.workspace import Workspace
 from app.portability import chunks
-from app.portability.families import BY_NAME, FAMILIES, ORIGIN_CHAIN, Family, Scope, from_json, to_json
+from app.portability.families import BY_NAME, FAMILIES, ORIGIN_CHAIN, Family, Scope, from_json, to_json, value_of
 
 LOAD_GROUPS = ("catalogue", "identity", "access", "governance", "records", "ledger")
 GOVERNANCE = ("policies", "rulesets")
@@ -185,7 +185,7 @@ def _index(plan: Plan) -> dict:
             for c in plan.manifest["families"].get(name, {}).get("chunks", []):
                 yield from chunks.read_chunk(plan.checkpoint / c["file"], fam.name)
         for name, key in (("assets", "uid"), ("tickets", "uid"), ("documents", "uid"), ("streams", "id"),
-                          ("migration_domains", "id")):
+                          ("migration_domains", "id"), ("document_templates", "uid")):
             for _, r in read(name):
                 idx[r[key]] = r["workspace_id"]
         for _, r in read("claims"):
@@ -207,11 +207,13 @@ def _kept(plan: Plan, fam: Family, row: dict) -> bool:
     if "workspace_id" in row and fam.name != "decisions":
         return row["workspace_id"] in chosen
     for col in ("stream_id", "issue_uid", "from_issue_uid", "asset_uid", "document_uid", "subject_uid", "uid",
-                "new_uid", "domain_id", "claim_id"):
+                "new_uid", "domain_id", "claim_id", "template_uid"):
         if row.get(col) is not None and row[col] in idx:
             return idx[row[col]] in chosen
     if fam.name == "decisions":
         return row.get("workspace_id") in chosen
+    if fam.name == "document_template_versions":     # an official template's text: with the documents made from it
+        return row.get("template_uid") is None or idx.get(row["template_uid"]) in chosen
     return False
 
 
@@ -241,7 +243,7 @@ def _mapped_row(plan: Plan, fam: Family, row: dict) -> dict:
 
 def archive_form(plan: Plan, fam: Family, obj, key: str) -> dict:
     """A local row as the exporter would have written it, in the archive's workspace ids."""
-    row = {c: to_json(getattr(obj, _attr(fam, c))) for c in fam.columns}
+    row = {c: value_of(fam, obj, c) for c in fam.columns}
     for col, kind in fam.blobs.items():
         v = getattr(obj, _attr(fam, col))
         if v is None:

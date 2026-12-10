@@ -43,7 +43,9 @@ class Geometry(UserDefinedType):
         return func.ST_AsGeoJSON(col)
 
     def bind_processor(self, dialect):
-        return lambda value: None if value is None else json.dumps(value)
+        # Read back through ST_AsGeoJSON the value is already GeoJSON text (the function's result is not this type,
+        # so result_processor does not run): written again as it is, not encoded a second time.
+        return lambda value: None if value is None else value if isinstance(value, str) else json.dumps(value)
 
     def result_processor(self, dialect, coltype):
         return lambda value: None if value is None else json.loads(value)
