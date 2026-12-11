@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { indoorApi, type PlanLayerId, type PlanSceneView } from "../../api/client";
@@ -32,6 +32,9 @@ interface Picked { uid: string; name: string; key: string | null; type: string; 
 export default function Plan3DPage() {
   const { uid = "" } = useParams();
   const navigate = useNavigate();
+  // ?focus=<uid> (from a record's "See it in 3D"): that record selected — itself, else the rack or room it is in.
+  const [params] = useSearchParams();
+  const focus = params.get("focus"), focusIn = params.get("in");
   const q = useQuery({ queryKey: ["plan-scene", uid], queryFn: () => indoorApi.scene(uid), enabled: !!uid });
   const image = usePlanImage(uid);
   const [on, setOn] = useState<Set<Shown>>(new Set(["places", "racks", "beamline", "fixed", "devices"]));
@@ -179,6 +182,8 @@ export default function Plan3DPage() {
     select.visible = false;
     scene.add(select);
     world.current = { groups, relations, select, scene, byUid, reset };
+    const focused = focus ? byUid.get(focus) ?? (focusIn ? byUid.get(focusIn) : undefined) : undefined;
+    if (focused) setPicked(focused.userData as Picked);
 
     // Picking: a click (not a drag) selects; hovering names what is under the pointer.
     const ray = new THREE.Raycaster();

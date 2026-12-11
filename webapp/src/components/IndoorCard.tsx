@@ -116,6 +116,12 @@ export function IndoorCard({ uid, editable }: { uid: string; editable: boolean }
                 Show on the floor plan
               </button>
             )}
+            {!seeing && (
+              <Link to={`/plans/${spot.plan.uid}/3d?focus=${encodeURIComponent(uid)}${spot.via ? `&in=${encodeURIComponent(spot.via.uid)}` : ""}`}
+                    className="ml-2 mt-1 inline-block rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700 hover:bg-indigo-100">
+                See it in 3D
+              </Link>
+            )}
           </div>
         )}
         {offer && !editing && (
