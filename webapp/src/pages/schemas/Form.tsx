@@ -13,6 +13,7 @@ import { schemasApi, workspacesApi } from "../../api/client";
 import { getActiveProfile } from "../../api/session";
 import { AppSchema, ATTRIBUTE_TYPES, SchemaAttribute, SchemaInput } from "../../api/types";
 import { SchemaPicker } from "../../components/SchemaPicker";
+import { InheritedAttributes, inheritedKeys } from "./InheritedAttributes";
 
 const BUILT_IN_FIELDS: Record<"objects" | "tickets" | "documents", string> = {
   objects: "Every object already has: Name, Key, Type, and creation/update timestamps — no need to redefine them here.",
@@ -30,8 +31,11 @@ function AttributeRow({
   allSchemas,
   currentWorkspaceId,
   checks,
+  inherited,
 }: {
   checks: { id: string; checks: string }[];
+  /** The inherited attribute of the same name, if any: this one redefines it. */
+  inherited?: { name: string; type: string; from: string };
   control: Control<SchemaInput>;
   register: UseFormRegister<SchemaInput>;
   setValue: UseFormSetValue<SchemaInput>;
@@ -85,6 +89,12 @@ function AttributeRow({
           Remove
         </button>
       </div>
+      {inherited && (
+        <p role="note" className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-900">
+          {inherited.from} already gives this type “{inherited.name}” ({inherited.type}): this one replaces it here.
+          Remove it to keep the inherited one.
+        </p>
+      )}
 
       {watched?.multiValue && (
         <div className="flex items-center gap-2 pl-1 text-xs text-slate-500">
@@ -253,12 +263,15 @@ export function SchemaForm() {
       attributes: [],
       is_global: false,
       applies_to: defaultAppliesTo,
+      // "+" beside a type chosen in the tree: the new type goes under it.
+      parent_schema_uid: searchParams.get("parent") ?? undefined,
     },
   });
   const { fields, append, remove } = useFieldArray({ control, name: "attributes" });
   const watchedAttributes = useWatch({ control, name: "attributes" });
   const watchedAppliesTo = useWatch({ control, name: "applies_to" }) ?? defaultAppliesTo;
   const watchedParentUid = useWatch({ control, name: "parent_schema_uid" });
+  const inherited = useMemo(() => inheritedKeys(watchedParentUid, allSchemas.data ?? []), [watchedParentUid, allSchemas.data]);
 
   useEffect(() => {
     if (existing.data) {
@@ -378,6 +391,7 @@ export function SchemaForm() {
             automatically inherits the parent's attributes (and its ancestors'), on top of
             whatever you define below.
           </p>
+          <InheritedAttributes parentUid={watchedParentUid} schemas={allSchemas.data ?? []} />
         </div>
 
         <div className="flex items-center gap-2">
@@ -408,6 +422,9 @@ export function SchemaForm() {
             </button>
           </div>
 
+          {watchedParentUid && (
+            <p className="mt-1 text-xs text-slate-500">Only what this type adds: the inherited attributes above come with it.</p>
+          )}
           <div className="mt-2 space-y-2">
             {fields.map((field, index) => (
               <AttributeRow
@@ -421,6 +438,7 @@ export function SchemaForm() {
                 allSchemas={allSchemas.data ?? []}
                 currentWorkspaceId={currentWorkspaceId}
                 checks={checks.data ?? []}
+                inherited={inherited.get((watchedAttributes?.[index]?.name ?? "").trim().toLowerCase())}
               />
             ))}
             {fields.length === 0 && (
