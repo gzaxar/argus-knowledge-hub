@@ -210,3 +210,32 @@ def test_a_record_without_a_position_is_shown_where_the_place_it_is_in_stands(wo
     db.close()
     view = client.get(f"/v1/assets/{node}/location", headers=h).json()
     assert view["location"]["latitude"] == pytest.approx(41.8231) and view["derived"] is None
+
+
+def test_a_room_placed_on_its_buildings_plan_is_shown_with_the_buildings_outline(world):
+    """Sala server stands at its point on the plan of Edificio CED: its Location draws the building's outline
+    around that point, so the map shows the building, not a lone dot at the closest zoom."""
+    h = world["headers"]
+    building, room = _unit(world, "BLD-O", "Building"), _unit(world, "ROOM-O1", "Area")
+    ring = [[12.6800, 41.8200], [12.6810, 41.8200], [12.6810, 41.8195], [12.6800, 41.8195], [12.6800, 41.8200]]
+    db = SessionLocal()
+    b = db.get(Asset, building)
+    spatial.set_location(db, b, spatial.shape(db, {"type": "Polygon", "coordinates": [ring]}, "outline"), actor="test",
+                         role="outline")
+    plan = indoor.add_plan(db, b, "p.png", png(100, 80), name="Ground", level=None, actor="test")
+    db.commit()
+    plan_uid = plan.uid
+    db.close()
+    assert client.put(f"/v1/assets/{room}/indoors", headers=h,
+                      json={"place_uid": building, "plan_uid": plan_uid, "x": 50, "y": 40}).status_code == 200
+    db = SessionLocal()                                   # the plan placed on the map after the room was put on it
+    from app.models.indoor import FloorPlan
+    indoor.georeference(db, db.get(FloorPlan, plan_uid), [{"x": 0, "y": 0, "longitude": 12.6800, "latitude": 41.8200},
+                                                          {"x": 100, "y": 80, "longitude": 12.6810, "latitude": 41.8195}])
+    db.commit()
+    db.close()
+    view = client.get(f"/v1/assets/{room}/location", headers=h).json()
+    d = view["derived"]
+    assert d and d["from"] == "plan", (view["location"], view["locatable"])
+    assert d["outline"] and d["outline"]["type"] == "Polygon", d
+    assert d["outline"]["coordinates"][0][0] == pytest.approx([12.6800, 41.8200])
