@@ -26,6 +26,7 @@ from app.models.schema import Schema
 from app.models.user import User
 from app.models.workspace import Workspace
 from app.services import causal_model
+from app.services.ask_scope import validate_scope
 from app.services.knowledge_graph import graph_summary, traverse
 from app.services.alarm_symptoms import root_cause_from_alarms as _root_cause_from_alarms
 from app.services.root_cause import blast_radius as _blast_radius
@@ -81,6 +82,8 @@ def _asset_summary(asset: Asset) -> dict:
         "key": asset.key,
         "name": asset.name,
         "type": asset.type,
+        "workspace_id": asset.workspace_id,
+        "is_global": bool(asset.is_global),
     }
     if asset.record_status != "Active":       # said, so an answer never presents a retired record as current
         out["status"] = asset.record_status
@@ -148,6 +151,16 @@ def _types(db: Session, workspace_id: str) -> list[dict]:
     return type_catalogue(db, workspace_id, classes=False)["types"]
 
 
+def _owned_type_counts(db: Session, workspace_id: str, catalogue: list[dict]) -> list[dict]:
+    """Keep shared definitions while counting only locally owned, visible, live equipment."""
+    owned = Counter(a.type for a in db.scalars(select(Asset).where(
+        visible_assets_clause(workspace_id), Asset.workspace_id == workspace_id,
+        Asset.deleted_at.is_(None), live_assets_clause())))
+    return [{**t, "records": owned[t["name"]],
+             "records_with_subtypes": sum(owned[c["name"]] for c in catalogue
+                                          if t["name"] in c["path"])} for t in catalogue]
+
+
 def _with_subtypes(types: list[dict], names: set) -> set:
     """The named types and every type below them: a Vacuum Pump is an Ion Pump or a Turbo Pump."""
     return {t["name"] for t in types if names & set(t["path"])}
@@ -188,6 +201,12 @@ LOOKUP_GUIDE = (
     "what there is or how many, give the total and the count per type from by_type, not "
     "just the objects listed. List at most 40 records; when there are more, say how many "
     "more there are rather than stopping part way.\n"
+    "Visibility is not ownership: a shared object from another workspace is not equipment belonging to "
+    "the active facility. For inventory explicitly requested for the active workspace, use search_objects "
+    "with scope=workspace, not a facility name in query. This filters totals and every page by ownership; "
+    "include owned records even when is_global=true. Never broaden an empty scoped search automatically. "
+    "For a comparison or an explicit request for shared objects use scope=visible and identify each "
+    "object by workspace_id. A linked shared model or manual is context, not another installed unit.\n"
     "Count what was asked about. A magnet, its power supply and the control channel of that supply are three "
     "different records, and one supply may power several magnets (the relation `powers`): how many dipoles "
     "there are is the number of Dipole records, however few supplies feed them. A beam element's `model` says "
@@ -198,7 +217,7 @@ LOOKUP_GUIDE = (
 def search_objects(db: Session, workspace_id: str, query: str = "",
                    type: Optional[str] = None, types: Optional[list] = None,
                    limit: int = DEFAULT_LIMIT, offset: int = 0, with_attributes: bool = False,
-                   include_retired: bool = False) -> dict:
+                   include_retired: bool = False, scope: str = "visible") -> dict:
     """Equipment by name, key or type. A type includes its subtypes; a word that names a type matches
     the objects of that type and of the types below it. Returns the total and the count per type, so a
     question about how many there are is answered from all of them, not from the first page.
@@ -209,8 +228,11 @@ def search_objects(db: Session, workspace_id: str, query: str = "",
 
     Retired and merged records are left out unless `include_retired` asks for them: they no longer exist as far
     as a question about what is there goes."""
+    validate_scope(scope)
     needle = (query or "").strip().lower()
     catalogue = _types(db, workspace_id)
+    if scope == "workspace":
+        catalogue = _owned_type_counts(db, workspace_id, catalogue)
     asked = [x for x in ([type] if type else []) + list(types or []) if isinstance(x, str) and x.strip()]
     wanted: Optional[set] = None
     unknown = []
@@ -229,6 +251,8 @@ def search_objects(db: Session, workspace_id: str, query: str = "",
     # The rule the REST API and the graph apply: this workspace's objects and the ones flagged shared. An
     # object of a shared *type* is not itself shared — every beamline's pumps are of the catalogue's type.
     stmt = select(Asset).where(visible_assets_clause(workspace_id), Asset.deleted_at.is_(None))
+    if scope == "workspace":
+        stmt = stmt.where(Asset.workspace_id == workspace_id)
     if not include_retired:
         stmt = stmt.where(live_assets_clause())
     if wanted is not None:
@@ -259,6 +283,8 @@ def search_objects(db: Session, workspace_id: str, query: str = "",
     start = max(int(offset or 0), 0)
     page = rows[start: start + min(limit or DEFAULT_LIMIT, MAX_LIMIT)]
     out = {
+        "scope": scope,
+        "workspace_id": workspace_id,
         "total": len(rows),
         "by_type": dict(Counter(a.type for a in rows).most_common(40)),
         "objects": [{**_asset_summary(a), "attributes": redacted_attributes(db, a)} if with_attributes
@@ -280,10 +306,14 @@ def search_objects(db: Session, workspace_id: str, query: str = "",
     return out
 
 
-def list_types(db: Session, workspace_id: str, query: Optional[str] = None) -> dict:
+def list_types(db: Session, workspace_id: str, query: Optional[str] = None,
+               scope: str = "visible") -> dict:
     """The object types here, as a tree: what each is, in one line, and how many records it and the types
     below it hold. A kind of equipment is often several types: this is how to find which."""
+    validate_scope(scope)
     catalogue = _types(db, workspace_id)
+    if scope == "workspace":
+        catalogue = _owned_type_counts(db, workspace_id, catalogue)
     if query and query.strip():
         named = _named(catalogue, query)
         mentioned = {t["name"] for t in _mentioning(catalogue, query)}
@@ -740,9 +770,10 @@ def single_points_of_failure(db: Session, workspace_id: str, layers: Optional[st
 
 
 def search_knowledge(db: Session, workspace_id: str, query: str, kinds: Optional[list] = None,
-                     limit: int = 8) -> dict:
+                     limit: int = 8, scope: str = "visible") -> dict:
     """Passages of procedures, tickets and their comments, comments on equipment and attached files
     (datasheets, manuals), found by meaning as well as by words."""
+    validate_scope(scope)
     from app.services import knowledge_index
     from app.services.ai_config import resolve
     config, _from = resolve(db, workspace_id)
@@ -750,7 +781,8 @@ def search_knowledge(db: Session, workspace_id: str, query: str, kinds: Optional
         return {"available": False, "reason": "No embedding model is configured for this workspace's AI endpoint."}
     from app.routers.ai import endpoint_for
     return knowledge_index.search(db, workspace_id, endpoint_for(config), query, kinds=kinds, limit=limit,
-                                  confidential_ok=_confidential_allowed(db, workspace_id))
+                                  confidential_ok=_confidential_allowed(db, workspace_id),
+                                  workspace_only=scope == "workspace")
 
 
 def knowledge_summary(db: Session, workspace_id: str) -> dict:
@@ -878,6 +910,9 @@ TOOLS: list[dict[str, Any]] = [
                 "with_attributes": {"type": "boolean",
                                     "description": "Return each object's attributes too, as get_object "
                                                    "would; default false"},
+                "scope": {"type": "string", "enum": ["visible", "workspace"],
+                          "description": "workspace: only records owned by the active workspace, even if shared; "
+                                         "visible (default): also accessible shared records. This does not select another workspace."},
                 "include_retired": {"type": "boolean",
                                     "description": "Also return retired and merged records, each with its "
                                                    "status. Only for a question about what was removed or "
@@ -895,6 +930,8 @@ TOOLS: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
+                "scope": {"type": "string", "enum": ["visible", "workspace"],
+                          "description": "workspace: counts only owned equipment; shared type definitions remain available. Default visible."},
                 "query": {"type": "string",
                           "description": "A word to look for in type names, aliases and descriptions; "
                                          "omit to list every type that has records"},
@@ -1112,6 +1149,8 @@ TOOLS: list[dict[str, Any]] = [
                                                      "enum": ["document", "ticket", "ticket_comment",
                                                               "attachment", "asset_comment"]},
                           "description": "Restrict to these kinds of source"},
+                "scope": {"type": "string", "enum": ["visible", "workspace"],
+                          "description": "workspace: only sources owned by the active workspace; visible (default): also accessible shared sources."},
                 "limit": {"type": "integer", "description": "Passages to return; default 8, at most 20"},
             },
             "required": ["query"],

@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.services.llm import Endpoint, LLMError, LLMRepeating, converse, converse_stream
 from app.services.mcp_tools import BY_NAME, LOOKUP_GUIDE, catalogue
+from app.services.ask_scope import explicit_scope, scoped_arguments
 
 log = logging.getLogger(__name__)
 
@@ -282,7 +283,22 @@ def ask_events(db: Session, workspace_id: str, endpoint: Endpoint, question: str
     person to apply; `context` says what became of the ones proposed earlier in the conversation.
     """
     from app.services import ask_actions
+    from app.models.workspace import Workspace
+    workspace = db.get(Workspace, workspace_id)
+    workspace_name = workspace.name if workspace else workspace_id
+    requested_scope = explicit_scope(question, workspace_id, workspace_name)
     system = SYSTEM + (ask_actions.SYSTEM if proposer else "") + (VOICE if voice else "") + _today()
+    system += ("\n\nActive workspace (identity data): "
+               + json.dumps({"id": workspace_id, "name": workspace_name}, ensure_ascii=False)
+               + ". Interpret a request for this project or facility as ownership, not mere visibility. "
+               "Use scope=workspace for its inventory, and query only the equipment words. "
+               "Shared equipment owned elsewhere must not be listed or counted as its equipment. "
+               "When opening linked records for context, distinguish shared models/manuals from installed units.")
+    if requested_scope == "workspace":
+        system += ("\nThis question explicitly limits inventory to the active workspace. "
+                   "Object and knowledge searches are restricted to its own records by the server. "
+                   "Do not reuse shared equipment from conversation history as local equipment. "
+                   "If no local record matches, say so; offer a broader search instead of doing it silently.")
     # One system message, first: several models' chat templates (served by vLLM and the like) refuse a system
     # message anywhere else, so what became of earlier proposals travels in it rather than after the history.
     if context:
@@ -347,7 +363,7 @@ def ask_events(db: Session, workspace_id: str, endpoint: Endpoint, question: str
 
         for call in calls:
             name = (call.get("function") or {}).get("name") or ""
-            arguments = _arguments_of(call)
+            arguments = scoped_arguments(name, _arguments_of(call), requested_scope)
             index = len(steps)
             yield {"type": "step_start", "index": index, "tool": name, "arguments": arguments}
             at = time.monotonic()

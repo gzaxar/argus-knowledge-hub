@@ -9,6 +9,20 @@ order: 110
 documents, the text of attached files, who has access, and this guide. It looks only in the workspace you are
 in (and what is shared with it), and finds only what you may read yourself.
 
+## Equipment belonging to the active workspace
+
+Visibility and ownership are different. A shared record can be read here while belonging to another
+workspace. For example, in the ELI-NP workspace, "I want the MOXA of ELI-NP project" or "Le MOXA del
+progetto ELI-NP" restricts equipment and knowledge searches to records owned by that workspace. A local
+record flagged shared remains included. Shared equipment from another facility is not counted as local
+inventory, even if its name or manufacturer matches. The lookup trace shows `scope: workspace`.
+
+If no local record matches, the answer should say so and offer a broader search. An explicit request to
+include shared records or compare workspaces keeps the search over accessible shared records; it grants
+no access to private equipment in another workspace. Without an explicit ownership request, the existing
+search remains available: local objects first, followed by accessible shared objects. Shared models or
+manuals opened through a linked record are supporting context, not evidence of another local unit.
+
 ## Ask
 
 1. Open **Ask ARGUS** and ask: "Which ion pumps are on the linac?", "What went wrong with the gun vacuum

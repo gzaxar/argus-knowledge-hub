@@ -386,13 +386,14 @@ def status(db: Session, workspace_id: str) -> dict:
 
 # --------------------------------------------------------------------------- searching
 
-def _visible(db: Session, workspace_id: str, row, confidential_ok: bool) -> Optional[dict]:
+def _visible(db: Session, workspace_id: str, row, confidential_ok: bool,
+             workspace_only: bool = False) -> Optional[dict]:
     """Whether the asking workspace may read this passage, and the record to cite it by."""
     from app.services.visibility import asset_visible_in, can_see
     kind = row["source_kind"]
     if kind == "document":
         doc = db.get(Document, row["source_uid"])
-        if doc is None or doc.retired_at is not None:
+        if doc is None or doc.retired_at is not None or (workspace_only and doc.workspace_id != workspace_id):
             return None
         if doc.confidentiality == "riservato" and not (doc.workspace_id == workspace_id and confidential_ok):
             return None
@@ -410,13 +411,15 @@ def _visible(db: Session, workspace_id: str, row, confidential_ok: bool) -> Opti
                 **({"source_key": key} if key else {}), "title": issue.title}
     if row["parent_kind"] == "asset":
         asset = db.get(Asset, row["parent_uid"])
-        if asset is None or not asset_visible_in(asset, workspace_id):
+        if (asset is None or not asset_visible_in(asset, workspace_id)
+                or (workspace_only and asset.workspace_id != workspace_id)):
             return None
         return {"uid": asset.uid, "key": asset.key, "name": asset.name}
     if row["parent_kind"] == "document_revision":
         revision = db.get(DocumentRevision, row["parent_uid"])
         doc = db.get(Document, revision.document_uid) if revision else None
-        if doc is None or (doc.workspace_id != workspace_id and not doc.is_global):
+        if (doc is None or (doc.workspace_id != workspace_id and not doc.is_global)
+                or (workspace_only and doc.workspace_id != workspace_id)):
             return None
         if doc.confidentiality == "riservato" and not (doc.workspace_id == workspace_id and confidential_ok):
             return None
@@ -425,7 +428,7 @@ def _visible(db: Session, workspace_id: str, row, confidential_ok: bool) -> Opti
 
 
 def search(db: Session, workspace_id: str, endpoint: Endpoint, query: str, kinds: Optional[list] = None,
-           limit: int = 8, confidential_ok: bool = False) -> dict:
+           limit: int = 8, confidential_ok: bool = False, workspace_only: bool = False) -> dict:
     """The passages that best answer a question, by meaning and by words, that this workspace may read."""
     if not store_ready(db):
         return {"available": False, "reason": "The written knowledge has not been indexed: the database needs "
@@ -434,7 +437,8 @@ def search(db: Session, workspace_id: str, endpoint: Endpoint, query: str, kinds
     if not q:
         return {"available": True, "results": []}
     kinds = [k for k in (kinds or []) if k in KINDS] or list(KINDS)
-    scope = "(workspace_id = :w OR shared) AND source_kind = ANY(:kinds)"
+    owner_scope = "workspace_id = :w" if workspace_only else "(workspace_id = :w OR shared)"
+    scope = owner_scope + " AND source_kind = ANY(:kinds)"
     params = {"w": workspace_id, "kinds": kinds}
     ranked: dict[int, float] = {}
     rows: dict[int, dict] = {}
@@ -468,7 +472,7 @@ def search(db: Session, workspace_id: str, endpoint: Endpoint, query: str, kinds
         text_key = hashlib.sha256(row["body"].encode()).hexdigest()
         if per_source.get(source, 0) >= 3 or text_key in said:
             continue
-        record = _visible(db, workspace_id, row, confidential_ok)
+        record = _visible(db, workspace_id, row, confidential_ok, workspace_only=workspace_only)
         if record is None:
             continue
         per_source[source] = per_source.get(source, 0) + 1
