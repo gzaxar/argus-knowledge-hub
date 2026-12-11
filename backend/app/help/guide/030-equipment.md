@@ -1,7 +1,7 @@
 ---
 title: Equipment (assets)
 summary: Registering equipment and positions, types and attributes, relations, labels and QR codes, attachments, history and provenance, bulk changes.
-keywords: [asset preview, display name, IP name, link assets, link existing document, asset, assets, equipment, object, record, type, schema, attribute, relation, label, labels, qr code, serial, barcode, scan, history, provenance, bulk change, catalogue, position, installation, spare, lifecycle, custody, attachment, photo, video, related by meaning, duplicate]
+keywords: [new type, new schema, subtype, inherit, inherited attributes, parent type, asset preview, display name, IP name, link assets, link existing document, asset, assets, equipment, object, record, type, schema, attribute, relation, label, labels, qr code, serial, barcode, scan, history, provenance, bulk change, catalogue, position, installation, spare, lifecycle, custody, attachment, photo, video, related by meaning, duplicate]
 order: 30
 ---
 
@@ -173,6 +173,27 @@ which version (*Core objects 2.1.0*); packages are upgraded on the Packages page
 for example) is marked with its source, and one made in another workspace and shared is marked *shared*. A type
 held both by the workspace and by the shared catalogue — the same package type, kept in two places — is one
 entry, its records counted and filtered together.
+
+## Make a new type
+
+A new type is made **under an existing one**, and has every attribute of it and of the types above it; you add
+only what is particular to it. For a kind of switch with a field of its own:
+
+1. In the type tree beside the asset list, select **Switch**, then **+** at the top of the tree (*New type under
+   Switch*). The form opens with **Parent type** set to *Item / … / Network Device / Switch*. (Without a type
+   selected, **+** opens an empty form: choose the parent there.)
+2. Under **Parent type**, **Inherited from Switch** lists every attribute the new type gets, grouped by the type
+   that gives it (*from Switch*: Number of ports…, *from Network Device*: IP address…), with its kind and whether
+   it is required. Name, Key, Type and the dates every object has are not listed.
+3. Give it a **Name** and, if useful, a **Description**. Leave **Concrete** ticked to create records of it
+   (untick it for a grouping type only); tick **Global** to offer it to every workspace.
+4. Under **Attributes**, **+ Add attribute** for each field of its own: a name, its kind (text, number, date,
+   choice from a list, reference to another object…), and whether it is required or unique. An attribute named like
+   an inherited one replaces it for this type — the form says so; remove it to keep the inherited one.
+5. **Save schema**. The new type appears in the tree under Switch; records of it are found under Switch too.
+
+Leaving **Parent type** empty makes a root type, with no attribute but those you add — rarely what you want for
+equipment.
 
 ## A unit's fields
 
