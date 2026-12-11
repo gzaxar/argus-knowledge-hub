@@ -34,6 +34,21 @@ describe("the picture in an object's preview", () => {
     expect(files).not.toHaveBeenCalled();
   });
 
+  it("is, for a room with no plan of its own, its building's plan with its point marked", async () => {
+    noPlans();
+    vi.spyOn(indoorApi, "indoors").mockResolvedValue({ uid: "u1", placement: null, contents: [], history: [],
+      in: [{ uid: "b1", key: "B-1", name: "Edificio CED", type: "Building" }],
+      spot: { plan: { uid: "p9", name: "CED — piano terra", width_px: 400, height_px: 200 }, x: 100, y: 50,
+              level: null, via: null, path: [] } });
+    const files = vi.spyOn(attachmentsApi, "list").mockResolvedValue([]);
+    renderWith(<AssetPreviewPicture asset={asset({ name: "Sala server", type: "Area" })} />);
+    expect(await screen.findByRole("img", { name: "Floor plan CED — piano terra" })).toHaveAttribute("src", "blob:p9");
+    const dot = screen.getByRole("img", { name: "Sala server on the plan" });
+    expect(dot).toHaveStyle({ left: "25%", top: "25%" });
+    expect(screen.getByRole("link", { name: "Edificio CED" })).toHaveAttribute("href", "/assets/b1");
+    expect(files).not.toHaveBeenCalled();
+  });
+
   it("is what a rack holds", async () => {
     vi.spyOn(racksApi, "get").mockResolvedValue({ mountings: [{ uid: "m" }, { uid: "n" }], problems: [] } as never);
     renderWith(<AssetPreviewPicture asset={asset({ type: "Rack" })} />);
