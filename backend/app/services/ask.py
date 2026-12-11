@@ -284,7 +284,7 @@ def ask_events(db: Session, workspace_id: str, endpoint: Endpoint, question: str
     """
     from app.services import ask_actions
     from app.models.workspace import Workspace
-    workspace = db.get(Workspace, workspace_id)
+    workspace = db.get(Workspace, workspace_id) if db is not None else None
     workspace_name = workspace.name if workspace else workspace_id
     requested_scope = explicit_scope(question, workspace_id, workspace_name)
     system = SYSTEM + (ask_actions.SYSTEM if proposer else "") + (VOICE if voice else "") + _today()
