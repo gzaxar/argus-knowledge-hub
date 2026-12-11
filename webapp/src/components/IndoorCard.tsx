@@ -2,9 +2,9 @@ import { ask } from "../lib/dialogs";
 import "leaflet/dist/leaflet.css";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { CircleMarker, MapContainer, TileLayer, Tooltip, useMapEvents } from "react-leaflet";
+import { CircleMarker, MapContainer, Polygon, TileLayer, Tooltip, useMapEvents } from "react-leaflet";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ApiError, MAP_TILES, indoorApi, placesApi, type ControlPoint, type FloorPlanView, type IndoorView, type PlaceLevel, type PlanLayersView, sitesApi, type PlacementEnding, type PlanOffer } from "../api/client";
+import { ApiError, MAP_TILES, indoorApi, placesApi, type ControlPoint, type FloorPlanView, type IndoorView, type PlanSpot, type PlaceLevel, type PlanLayersView, sitesApi, type PlacementEnding, type PlanOffer } from "../api/client";
 import type { Asset } from "../api/types";
 import { AffineImage } from "../lib/affineOverlay";
 import { FitTo, pointsOf, type LatLng } from "../lib/geo";
@@ -13,6 +13,7 @@ import { GroupedRecords } from "./GroupedRecords";
 import { LAYER_COLOUR, drawn, initialLayers } from "../pages/map/PlanLayersPage";
 import { FullPage, FullPageActions, useFullPage } from "./FullPage";
 import { PlanDrawer } from "./PlanDrawer";
+import { useMapHome } from "../lib/mapHome";
 
 /** A plan or map's height: modest on the page, the screen's in a full-page window. */
 function useTall(inline: string): string {
@@ -99,14 +100,14 @@ export function IndoorCard({ uid, editable }: { uid: string; editable: boolean }
             {spot.via && (
               <p className="mb-1 text-xs text-slate-600">
                 No point of its own on a plan: shown where its {spot.via.type.toLowerCase()}{" "}
-                <Link to={`/assets/${spot.via.uid}`} className="text-indigo-700 hover:underline">{spot.via.key || spot.via.name}</Link>{" "}
+                <Link to={`/assets/${spot.via.uid}`} className="text-indigo-700 hover:underline">{spot.via.name || spot.via.key}</Link>{" "}
                 is, on the plan <span className="font-medium">{spot.plan.name}</span>{spot.level && <> ({spot.level.name})</>}.
               </p>
             )}
-            <FullPage open={seeing} title={`${spot.via ? `${spot.via.key || spot.via.name} — ` : ""}on the plan ${spot.plan.name}`}
+            <FullPage open={seeing} title={`${spot.via ? `${spot.via.name || spot.via.key} — ` : ""}on the plan ${spot.plan.name}`}
                       onClose={() => setSeeing(false)}>
               <HerePlan plan={spot.plan} x={spot.x} y={spot.y} uid={uid}
-                        label={spot.via ? `here, in ${spot.via.key || spot.via.name}` : "here"}
+                        label={spot.via ? `here, in ${spot.via.name || spot.via.key}` : "here"}
                         inside={spot.via ? [] : v.contents.filter((c) => c.plan_uid === spot.plan.uid).map((c) => c.uid)} />
             </FullPage>
             {!seeing && (
@@ -114,6 +115,12 @@ export function IndoorCard({ uid, editable }: { uid: string; editable: boolean }
                       className="mt-1 rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700 hover:bg-indigo-100">
                 Show on the floor plan
               </button>
+            )}
+            {!seeing && (
+              <Link to={`/plans/${spot.plan.uid}/3d?focus=${encodeURIComponent(uid)}${spot.via ? `&in=${encodeURIComponent(spot.via.uid)}` : ""}`}
+                    className="ml-2 mt-1 inline-block rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700 hover:bg-indigo-100">
+                See it in 3D
+              </Link>
             )}
           </div>
         )}
@@ -145,7 +152,7 @@ export function IndoorCard({ uid, editable }: { uid: string; editable: boolean }
 
       {isPlace && floors.data && (
         <FloorsAndPlans placeUid={uid} levels={floors.data.levels} plans={floors.data.plans} contents={v.contents}
-                        editable={editable} onChanged={refresh} />
+                        editable={editable} onChanged={refresh} within={spot} />
       )}
       {isPlace && editable && <SiteSharing uid={uid} />}
     </section>
@@ -260,16 +267,24 @@ function PlacementEditor({ uid, current, start = null, onDone, onCancel }: {
   const placeIndoors = useQuery({ queryKey: ["asset-indoors", place?.uid], queryFn: () => indoorApi.indoors(place!.uid), enabled: !!place });
   // The plans of the place, and of the places it is in (a room's floor plan is usually the building's).
   const owners = place ? [place.uid, ...(placeIndoors.data?.in.map((c) => c.uid) ?? [])] : [];
-  const plans = useQuery({
+  const indoors = useQuery({
     queryKey: ["plans-of", owners.join(",")],
-    queryFn: async () => (await Promise.all(owners.map((o) => indoorApi.levels(o).catch(() => ({ plans: [] as FloorPlanView[] })))))
-      .flatMap((r) => r.plans),
+    queryFn: async () => {
+      const all = await Promise.all(owners.map((o) => indoorApi.levels(o)
+        .catch(() => ({ plans: [] as FloorPlanView[], levels: [] as PlaceLevel[] }))));
+      return { plans: all.flatMap((r) => r.plans), levels: all.flatMap((r) => r.levels ?? []) };
+    },
     enabled: owners.length > 0,
   });
+  const plans = { data: indoors.data?.plans };
   const plan = plans.data?.find((x) => x.uid === planUid) ?? null;
+  // The floor: the plan's own, else chosen here (a plan of the whole building holds every floor's rooms).
+  const [levelUid, setLevelUid] = useState<string | null>(current.placement?.level?.uid ?? null);
+  const floors = indoors.data?.levels ?? [];
   const tall = useTall("h-72");
   const save = useMutation({
     mutationFn: () => indoorApi.setIndoors(uid, { place_uid: place?.uid ?? null, plan_uid: planUid,
+                                                   level_uid: plan?.level?.uid ?? levelUid,
                                                    x: planUid && point ? point.x : null, y: planUid && point ? point.y : null }),
     onSuccess: onDone,
   });
@@ -297,6 +312,16 @@ function PlacementEditor({ uid, current, start = null, onDone, onCancel }: {
           </>
         )}
       </div>
+      {place && floors.length > 0 && !plan?.level && (
+        <div>
+          <p className="text-xs font-semibold uppercase text-slate-500">On the floor (optional)</p>
+          <select aria-label="Floor" value={levelUid ?? ""} onChange={(e) => setLevelUid(e.target.value || null)}
+                  className="mt-1 rounded border border-slate-300 px-2 py-1 text-xs">
+            <option value="">No floor said</option>
+            {floors.map((l) => <option key={l.uid} value={l.uid}>{l.name}</option>)}
+          </select>
+        </div>
+      )}
       {place && (
         <div>
           <p className="text-xs font-semibold uppercase text-slate-500">On a plan (optional)</p>
@@ -327,12 +352,23 @@ function PlacementEditor({ uid, current, start = null, onDone, onCancel }: {
 }
 
 /** A place's floors and plans, and what is placed in it. */
-function FloorsAndPlans({ placeUid, levels, plans, contents, editable, onChanged }: {
+function FloorsAndPlans({ placeUid, levels, plans, contents, editable, onChanged, within }: {
   placeUid: string; levels: PlaceLevel[]; plans: FloorPlanView[]; contents: IndoorView["contents"]; editable: boolean;
   onChanged: () => void;
+  /** Where this place is itself drawn (an area on its building's plan): its floors and plan are that building's. */
+  within?: PlanSpot | null;
 }) {
+  // An area on a building's plan has no plan or floors of its own: say whose they are, not "None yet".
+  const theirs = within && (
+    <span data-within-plan>
+      {" "}It is on the plan <Link to={`/plans/${within.plan.uid}`} className="text-indigo-700 underline">{within.plan.name}</Link>
+      {within.level && <> ({within.level.name})</>}: what is placed in it is shown there
+      {" · "}<Link to={`/plans/${within.plan.uid}/3d`} className="text-indigo-700 underline">3D</Link>.
+    </span>
+  );
   const [form, setForm] = useState({ name: "", ordinal: "0", elevation: "", height: "" });
   const [upload, setUpload] = useState<{ file: File | null; name: string; level: string }>({ file: null, name: "", level: "" });
+  const [fileField, setFileField] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
   const [placing, setPlacing] = useState<string | null>(null);
   // "Draw a plan": "new", or the plan whose drawing is being changed.
@@ -347,14 +383,15 @@ function FloorsAndPlans({ placeUid, levels, plans, contents, editable, onChanged
   const removeLevel = useMutation({ mutationFn: indoorApi.removeLevel, onSuccess: onChanged });
   const addPlan = useMutation({
     mutationFn: () => indoorApi.addPlan(placeUid, upload.file!, upload.name, upload.level || null),
-    onSuccess: () => { setUpload({ file: null, name: "", level: "" }); onChanged(); },
+    // The file field is emptied too: it kept the last file's name, as if it were still to be added.
+    onSuccess: () => { setUpload({ file: null, name: "", level: "" }); setFileField((n) => n + 1); onChanged(); },
   });
   const removePlan = useMutation({ mutationFn: indoorApi.removePlan, onSuccess: onChanged });
   return (
     <div className="space-y-4 border-t border-slate-100 pt-3 text-sm">
       <div>
         <p className="text-xs font-semibold uppercase text-slate-500">Floors</p>
-        {levels.length === 0 && <p className="text-xs text-slate-500">None yet.</p>}
+        {levels.length === 0 && <p className="text-xs text-slate-500">{within ? "None of its own — its building's floors." : "None yet."}</p>}
         <ul className="mt-1 space-y-0.5">
           {levels.map((l) => (
             <li key={l.uid} className="text-xs">
@@ -383,7 +420,7 @@ function FloorsAndPlans({ placeUid, levels, plans, contents, editable, onChanged
 
       <div>
         <p className="text-xs font-semibold uppercase text-slate-500">Floor plans</p>
-        {plans.length === 0 && <p className="text-xs text-slate-500">None yet.</p>}
+        {plans.length === 0 && <p className="text-xs text-slate-500">{within ? <>None of its own.{theirs}</> : "None yet."}</p>}
         <ul className="mt-1 space-y-1">
           {plans.map((pl) => (
             <li key={pl.uid} className="text-xs">
@@ -410,7 +447,7 @@ function FloorsAndPlans({ placeUid, levels, plans, contents, editable, onChanged
         </ul>
         {editable && (
           <form className="mt-2 flex flex-wrap items-center gap-1 text-xs" onSubmit={(e) => { e.preventDefault(); addPlan.mutate(); }}>
-            <input type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.tif,.tiff,.svg,.pdf,.dxf,.dwg"
+            <input key={fileField} type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.tif,.tiff,.svg,.pdf,.dxf,.dwg"
                    onChange={(e) => setUpload({ ...upload, file: e.target.files?.[0] ?? null })} />
             <input value={upload.name} onChange={(e) => setUpload({ ...upload, name: e.target.value })} placeholder="name"
                    className="w-32 rounded border border-slate-300 px-2 py-1" />
@@ -491,6 +528,15 @@ function WorldClicks({ onPick }: { onPick: (lat: number, lon: number) => void })
   return null;
 }
 
+/** Where a place is on the map, to start a map from: its outline, else its position, else where what it is in is. */
+export function placeStart(l: import("../api/client").AssetLocationView | undefined): LatLng[] {
+  if (!l) return [];
+  if (l.outline) return pointsOf(l.outline.geometry);
+  if (l.location) return pointsOf(l.location.geometry);
+  if (l.derived) return l.derived.outline ? pointsOf(l.derived.outline) : [[l.derived.latitude, l.derived.longitude]];
+  return [];
+}
+
 /** Placing a plan on the map: click a point of the plan, then where it is on the map — two pairs at least,
  *  three or more to see each one's residual (a large one is a point clicked in the wrong place). */
 function PlanPlacer({ plan, onDone }: { plan: FloorPlanView; onDone: () => void }) {
@@ -502,8 +548,18 @@ function PlanPlacer({ plan, onDone }: { plan: FloorPlanView; onDone: () => void 
   const save = useMutation({ mutationFn: () => indoorApi.placePlan(plan.uid, points), onSuccess: (r) => setResult(r) });
   const unplace = useMutation({ mutationFn: () => indoorApi.unplacePlan(plan.uid), onSuccess: onDone });
   const shown = result ?? plan;
+  // The map goes to the plan once placed, or to the points it was placed by — never to a point just clicked, which
+  // would move the map under the pointer while the next one is being chosen.
+  // Not placed yet: the map starts where the plan's place is (its position or outline, or the place it is in), not
+  // at a fixed spot — a plan of a building in Măgurele is placed on Măgurele.
+  // Its place's outline is drawn too: its corners are the points to click on the map.
+  const place = useQuery({ queryKey: ["asset-location", plan.place.uid], queryFn: () => placesApi.location(plan.place.uid) });
+  const outline = place.data?.outline ? pointsOf(place.data.outline.geometry)
+    : place.data?.derived?.outline ? pointsOf(place.data.derived.outline) : [];
+  const home = useMapHome(!plan.corners && !(plan.control_points ?? []).length);
   const fit: LatLng[] = shown.corners ? pointsOf({ type: "Polygon", coordinates: [[...shown.corners, shown.corners[0]]] })
-    : points.map((p) => [p.latitude, p.longitude] as LatLng);
+    : (plan.control_points ?? []).length ? (plan.control_points ?? []).map((p) => [p.latitude, p.longitude] as LatLng)
+    : placeStart(place.data).length ? placeStart(place.data) : home;
   return (
     <div className="mt-2 space-y-2 rounded border border-indigo-100 bg-indigo-50/40 p-2">
       <p className="text-slate-600">
@@ -516,8 +572,12 @@ function PlanPlacer({ plan, onDone }: { plan: FloorPlanView; onDone: () => void 
                   onPick={(x, y) => setPixel({ x, y })} />
         <div className={`${tall} overflow-hidden rounded border border-slate-200`}>
           <MapContainer center={[41.8217, 12.6726]} zoom={17} className="h-full w-full">
-            <TileLayer url={MAP_TILES.url} attribution={MAP_TILES.attribution} maxZoom={21} />
+            <TileLayer url={MAP_TILES.url} attribution={MAP_TILES.attribution} maxNativeZoom={MAP_TILES.maxNativeZoom} maxZoom={21} />
             <FitTo points={fit} maxZoom={20} />
+            {outline.length > 2 && (
+              <Polygon positions={outline} interactive={false} data-testid="plan-placer-outline"
+                       pathOptions={{ color: "#0f766e", weight: 2, dashArray: "6 4", fillOpacity: 0.05 }} />
+            )}
             {image.data && shown.corners && <AffineImage url={image.data} width={plan.width_px} height={plan.height_px} corners={shown.corners} opacity={0.6} />}
             {points.map((p, i) => (
               <CircleMarker key={i} center={[p.latitude, p.longitude]} radius={6} pathOptions={{ color: "#7c3aed", fillOpacity: 0.8 }}>

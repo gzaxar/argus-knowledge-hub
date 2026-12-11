@@ -5752,6 +5752,53 @@
         "title": "FolderInput",
         "type": "object"
       },
+      "FollowChangeIn": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "every_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Every Minutes"
+          }
+        },
+        "title": "FollowChangeIn",
+        "type": "object"
+      },
+      "FollowIn": {
+        "properties": {
+          "every_minutes": {
+            "default": 60,
+            "description": "at least 15, at most 31 days",
+            "title": "Every Minutes",
+            "type": "integer"
+          },
+          "import_id": {
+            "title": "Import Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "import_id"
+        ],
+        "title": "FollowIn",
+        "type": "object"
+      },
       "FreezeIn": {
         "properties": {
           "attestations": {
@@ -8949,6 +8996,14 @@
             "title": "Jira Schema Id",
             "type": "string"
           },
+          "object_type_names": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Object Type Names",
+            "type": "array"
+          },
           "pat": {
             "anyOf": [
               {
@@ -8996,6 +9051,14 @@
             ],
             "title": "Merge Strategy",
             "type": "string"
+          },
+          "object_type_names": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Object Type Names",
+            "type": "array"
           },
           "pat": {
             "title": "Pat",
@@ -27479,6 +27542,18 @@
             }
           },
           {
+            "description": "Only places: Location and every type below it (a building, a room, an area, a rack) — to choose where something is.",
+            "in": "query",
+            "name": "places",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only places: Location and every type below it (a building, a room, an area, a rack) — to choose where something is.",
+              "title": "Places",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "header",
             "name": "authorization",
             "required": false,
@@ -30589,7 +30664,7 @@
     },
     "/v1/assets/{uid}/site-sharing": {
       "get": {
-        "description": "Whether a site's place is shared with the site's facilities, or withheld (itself, or by a place it is in).",
+        "description": "Whether a site's place is shared with the site's facilities, or withheld (itself, or by a place it is in).\nA place of a workspace that is not a site answers `null`: there is nothing to share, and asking is no error.",
         "operationId": "get_site_sharing_v1_assets__uid__site_sharing_get",
         "parameters": [
           {
@@ -50945,6 +51020,74 @@
         ]
       }
     },
+    "/v1/imports/capabilities": {
+      "get": {
+        "operationId": "import_capabilities_v1_imports_capabilities_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Import Capabilities",
+        "tags": [
+          "imports"
+        ]
+      }
+    },
     "/v1/imports/{uid}": {
       "get": {
         "operationId": "get_import_v1_imports__uid__get",
@@ -66582,6 +66725,389 @@
         ]
       }
     },
+    "/v1/portability/follows": {
+      "get": {
+        "description": "Git repositories whose increments are imported here as they are published (app/portability/follows.py).",
+        "operationId": "list_follows_v1_portability_follows_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Follows",
+        "tags": [
+          "portability"
+        ]
+      },
+      "post": {
+        "description": "Import, every `every_minutes`, each increment published after a finalized Git import's export. Setting it is\nthe standing approval of those imports, uninspected files included: an administrator.",
+        "operationId": "create_follow_v1_portability_follows_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Follow",
+        "tags": [
+          "portability"
+        ]
+      }
+    },
+    "/v1/portability/follows/{follow_id}": {
+      "delete": {
+        "description": "Stop following. What was imported stays.",
+        "operationId": "delete_follow_v1_portability_follows__follow_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "follow_id",
+            "required": true,
+            "schema": {
+              "title": "Follow Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Follow",
+        "tags": [
+          "portability"
+        ]
+      },
+      "put": {
+        "description": "Stop or start following, or change how often.",
+        "operationId": "change_follow_v1_portability_follows__follow_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "follow_id",
+            "required": true,
+            "schema": {
+              "title": "Follow Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowChangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Change Follow",
+        "tags": [
+          "portability"
+        ]
+      }
+    },
+    "/v1/portability/follows/{follow_id}/run": {
+      "post": {
+        "description": "Run it now, in the background, as its next run would.",
+        "operationId": "run_follow_v1_portability_follows__follow_id__run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "follow_id",
+            "required": true,
+            "schema": {
+              "title": "Follow Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Run Follow",
+        "tags": [
+          "portability"
+        ]
+      }
+    },
     "/v1/portability/imports": {
       "get": {
         "operationId": "list_imports_v1_portability_imports_get",
@@ -71528,6 +72054,84 @@
           }
         ],
         "summary": "Rack History",
+        "tags": [
+          "racks"
+        ]
+      }
+    },
+    "/v1/racks/{uid}/locate": {
+      "post": {
+        "description": "Every unit mounted here gets this rack as its `Located in`, as mounting it through the editor does: for units\nmounted by an import or a script that did not say so. What cannot be written is reported, not hidden.",
+        "operationId": "rack_locate_v1_racks__uid__locate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "uid",
+            "required": true,
+            "schema": {
+              "title": "Uid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Rack Locate",
         "tags": [
           "racks"
         ]

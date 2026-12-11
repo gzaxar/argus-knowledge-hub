@@ -146,7 +146,9 @@ def read_photo(db: Session, workspace_id: str, actor: str, image: bytes, mime: s
     draft = {}
     if rack:
         t = db.scalar(select(Schema).where(Schema.workspace_id == workspace_id, Schema.applies_to == "objects",
-                                           Schema.name.in_(racks.RACK_TYPES)).limit(1))
+                                           Schema.name.in_(racks.RACK_TYPES))
+            # The workspace's own Rack before a global one (the product catalogue's), and Rack before its kin.
+            .order_by((Schema.workspace_id == workspace_id).desc(), (Schema.name == "Rack").desc()).limit(1))
         if t is not None:
             draft["schema_uid"] = t.uid
     try:
@@ -215,11 +217,18 @@ def _brand_only(label: str, maker: Optional[str], model: Optional[str]) -> bool:
     return bool(said) and words(label) <= said
 
 
-def units_prompt(types: list[str], hint: Optional[str]) -> str:
+def units_prompt(types: list[str], hint: Optional[str], known: Optional[list[dict]] = None) -> str:
     """The request for the units on a photo of the whole rack: the types to choose from and, when the person said
     something about the photo, what they said — a guide to what to look for, never a reason to list what is not
-    seen."""
+    seen. `known`: the units ARGUS already records in this rack (mounted()), a guide to their heights and order."""
     user = "Types: " + ", ".join(types) + "\n\n"
+    if known:
+        user += ("ARGUS already records these units in this rack, top down (a guide to their heights and order: list "
+                 "only what you see; a unit missing from the photo, or one the list lacks, is worth saying in the "
+                 "rack's evidence):\n" + "\n".join(
+                     f"- {u['name']} ({u['type'] or 'unit'}, {u['height_u']} U, "
+                     + (f"U{u['start_u']}" + (f"–U{u['start_u'] + u['height_u'] - 1}" if u['height_u'] > 1 else "")
+                        if u.get("start_u") else "on a shelf") + f", {u['face']})" for u in known) + "\n\n")
     if hint:
         user += ("The person who took the photo says about it (a guide, for instance how many units there are or "
                  "what they are; list only what you see, and if you count a different number of units say so in "
@@ -268,7 +277,7 @@ def _smaller(image: bytes, mime: str) -> tuple[bytes, str]:
 
 
 def start_units_reading(db: Session, workspace_id: str, image: bytes, mime: str,
-                        hint: Optional[str] = None) -> Optional[dict]:
+                        hint: Optional[str] = None, known: Optional[list[dict]] = None) -> Optional[dict]:
     """Ask the vision model for the units on a photo of the whole rack, in the background (it can take a minute or
     two, as long as the photo's own reading, which goes on meanwhile); None when there is no vision model."""
     import hashlib
@@ -287,7 +296,7 @@ def start_units_reading(db: Session, workspace_id: str, image: bytes, mime: str,
         return None
     types = [s.name for s in assist._visible_types(db, workspace_id, "objects")
              if s.name not in racks.RACK_TYPES and s.name not in racks.NOT_MOUNTED][:400]
-    user = units_prompt(types, _hint(hint))
+    user = units_prompt(types, _hint(hint), known)
     picture, kind = _smaller(image, mime or "image/jpeg")
     pool = ThreadPoolExecutor(max_workers=1)
     # A whole rack is a long answer: it may take longer than the usual wait (the ingress waits up to ten minutes).
@@ -367,6 +376,42 @@ def positions(units: list[dict], top_u: Optional[int]) -> list[Optional[int]]:
     return out
 
 
+def mounted(db: Session, rack_uid: Optional[str], face: Optional[str] = None) -> list[dict]:
+    """The units ARGUS already records in the rack, top down: what a survey of a rack that exists starts from."""
+    if not rack_uid:
+        return []
+    out = []
+    for s in racks.current(db, rack_uid):
+        if not s.asset_uid or s.kind not in ("device", "zero_u") or (face and s.face not in (face, "both")):
+            continue
+        a = db.get(Asset, s.asset_uid)
+        if a is None or a.deleted_at is not None:
+            continue
+        out.append({"asset_uid": a.uid, "key": a.key, "name": a.name, "type": a.type, "kind": s.kind,
+                    "start_u": s.start_u, "height_u": s.height_u, "face": s.face, "on_shelf": bool(s.shelf_uid)})
+    return out
+
+
+def matches(units: list[dict], starts: list[Optional[int]], known: list[dict]) -> list[Optional[dict]]:
+    """Which recorded unit each seen one is: the one at its place when its place is known; else, when the photo shows
+    as many units as are recorded on that face, the one in the same order from the top. None where neither says."""
+    stacked = [k for k in known if k.get("start_u") and not k.get("on_shelf")]
+    out: list[Optional[dict]] = [None] * len(units)
+    used: set[str] = set()
+    for i, start in enumerate(starts):
+        if start is None:
+            continue
+        top = start + (units[i].get("height_u") or 1) - 1
+        hit = next((k for k in stacked if k["asset_uid"] not in used
+                    and k["start_u"] <= top and start <= k["start_u"] + k["height_u"] - 1), None)
+        if hit:
+            out[i] = hit
+            used.add(hit["asset_uid"])
+    if not any(out) and len(units) == len(stacked):
+        out = list(stacked)
+    return out
+
+
 def take_seen(db: Session, workspace_id: str, uid: str, *, units: Optional[list[int]] = None,
               top_u: Optional[int] = None, use: bool = False, rack: bool = False) -> RackCensus:
     """The units seen on the photo of the whole rack become units of the survey (those chosen, or all): each with what
@@ -389,6 +434,8 @@ def take_seen(db: Session, workspace_id: str, uid: str, *, units: Optional[list[
     if not chosen:
         raise CensusError("those units are already in the survey")
     starts = positions(all_units, top_u)
+    linked = {i.get("asset_uid") for i in d["items"] if i.get("asset_uid")}
+    known = matches(all_units, starts, mounted(db, _rack_uid(d), seen.get("face")))
     for i in chosen:
         u = all_units[i]
         n = i + 1
@@ -426,6 +473,18 @@ def take_seen(db: Session, workspace_id: str, uid: str, *, units: Optional[list[
             for k, v in p.items():
                 item["values"][k] = {"value": v["value"], "source": v["source"],
                                      **({"confidence": v["confidence"]} if v.get("confidence") else {})}
+        k = known[i]
+        if k and k["asset_uid"] not in linked:
+            # Already in ARGUS: the survey checks that record, which keeps its name and place unless the person
+            # changes them; what the photo says stays beside them as proposals.
+            linked.add(k["asset_uid"])
+            item["asset_uid"], item["decision"], item["duplicates"] = k["asset_uid"], "link", []
+            item["values"].update({f: {"value": k[f], "source": "ARGUS"} for f in ("name", "height_u", "face")})
+            if k.get("start_u"):
+                item["values"]["start_u"] = {"value": k["start_u"], "source": "ARGUS"}
+            item["in_argus"] = {"uid": k["asset_uid"], "key": k["key"], "name": k["name"]}
+            d["items"].append(item)
+            continue
         _suggest(db, workspace_id, item)
         item["duplicates"] = duplicates(db, workspace_id, item, _rack_uid(d))
         if use and not any(x["strength"] in ("strong", "medium") for x in item["duplicates"]):
@@ -563,7 +622,8 @@ def add_photo(db: Session, workspace_id: str, actor: str, uid: str, role: str, c
     photo = _store(db, workspace_id, actor, content, filename, mime)
     hint = _hint(hint)
     if role.startswith("rack_"):
-        job = start_units_reading(db, workspace_id, content, mime, hint=hint)      # both readings at once
+        known = mounted(db, _rack_uid(d), "rear" if role == "rack_rear" else "front")
+        job = start_units_reading(db, workspace_id, content, mime, hint=hint, known=known)  # both readings at once
         reading = read_photo(db, workspace_id, actor, content, mime, rack=True, hint=hint)
         d["rack"]["photos"].append({"uid": photo, "role": role})
         for k, v in reading["proposals"].items():
@@ -701,6 +761,12 @@ def remove_item(db: Session, workspace_id: str, uid: str, item_id: str) -> RackC
 
 # --------------------------------------------------------------------------- the review
 
+def _unchanged(s: Optional[racks.Slot], item: dict) -> bool:
+    """Whether a unit checked in the survey is where ARGUS already has it: then saving leaves its mounting alone."""
+    return s is not None and not s.shelf_uid and s.start_u == _int(_value(item, "start_u"), 1, 60) \
+        and s.height_u == _int(_value(item, "height_u"), 1, 60) and s.face == (_value(item, "face") or "front")
+
+
 def _units(db: Session, d: dict) -> Optional[int]:
     if _rack_uid(d):
         return racks.units_of(db.get(Asset, _rack_uid(d)))
@@ -726,6 +792,7 @@ def review(db: Session, workspace_id: str, uid: str) -> dict:
                             "message": "Confirm the rack's point on the floor plan."})
     units = _units(db, d) or DEFAULT_UNITS
     slots = [s for s in (racks.current(db, rack_uid) if rack_uid else [])]
+    was = {s.asset_uid: s for s in slots if s.asset_uid}
     names: dict[str, str] = {}
     changes: list[str] = []
     to_create = 0
@@ -765,8 +832,9 @@ def review(db: Session, workspace_id: str, uid: str) -> dict:
         slots = [s for s in slots if s.asset_uid != key]
         slots.append(racks.Slot(uid=f"census:{item['id']}", asset_uid=key, kind="device", start_u=int(start),
                                 height_u=int(height), face=_value(item, "face") or "front"))
-        changes.append(f"{label}: U{start}" + (f"–U{int(start) + int(height) - 1}" if int(height) > 1 else "")
-                       + f" {_value(item, 'face') or 'front'}")
+        at = (f"U{start}" + (f"–U{int(start) + int(height) - 1}" if int(height) > 1 else "")
+              + f" {_value(item, 'face') or 'front'}")
+        changes.append(f"{label}: stays at {at}" if _unchanged(was.get(key), item) else f"{label}: {at}")
     for s in slots:
         if s.asset_uid and s.asset_uid not in names:
             a = db.get(Asset, s.asset_uid)
@@ -796,6 +864,15 @@ def _takes_product_model(db: Session, schema: Schema, pm_uid: str) -> bool:
     return target.schema_uid in allowed
 
 
+def rack_type_of(db: Session, workspace_id: str) -> Optional[Schema]:
+    """The type a surveyed rack is recorded as: the workspace's own Rack, else a global one (the product
+    catalogue's) — so a rack is a record of its workspace's type, with the fields and rules its packages gave it."""
+    return db.scalar(select(Schema).where(
+        or_(Schema.workspace_id == workspace_id, Schema.is_global.is_(True)), Schema.applies_to == "objects",
+        Schema.name.in_(racks.RACK_TYPES))
+        .order_by((Schema.workspace_id == workspace_id).desc(), Schema.uid).limit(1))
+
+
 def apply(db: Session, workspace_id: str, uid: str, identity, actor: str) -> dict:
     """Make it so — or, if the review still finds something, nothing at all."""
     from app.auth import get_current_user_id
@@ -811,9 +888,7 @@ def apply(db: Session, workspace_id: str, uid: str, identity, actor: str) -> dic
     rv = d["rack"].get("values") or {}
     rack_uid = _rack_uid(d)
     if not rack_uid:
-        rack_type = db.scalar(select(Schema).where(
-            or_(Schema.workspace_id == workspace_id, Schema.is_global.is_(True)), Schema.applies_to == "objects",
-            Schema.name.in_(racks.RACK_TYPES)).limit(1))
+        rack_type = rack_type_of(db, workspace_id)
         if rack_type is None:
             raise CensusError("this workspace has no Rack type")
         rack = forms.create_asset(AssetCreate(uid=str(uuid.uuid4()), schema_uid=rack_type.uid, key=rv.get("key") or None,
@@ -827,6 +902,7 @@ def apply(db: Session, workspace_id: str, uid: str, identity, actor: str) -> dic
         d["rack"]["existing"] = rack_uid
         c.rack_uid = rack_uid
     rack = racks.rack_of(db, rack_uid)
+    was = {s.asset_uid: s for s in racks.current(db, rack_uid) if s.asset_uid}
     made: list[dict] = []
     ops: list[dict] = []
     photos: dict[str, list[str]] = {rack_uid: [p["uid"] for p in d["rack"]["photos"]]}
@@ -850,6 +926,9 @@ def apply(db: Session, workspace_id: str, uid: str, identity, actor: str) -> dic
                                        identity=identity, workspace_id=workspace_id, current_user_id=user_id, db=db)
             item["asset_uid"] = asset.uid
             made.append({"uid": asset.uid, "key": asset.key, "name": asset.name})
+        photos.setdefault(item["asset_uid"], []).extend(p["uid"] for p in item["photos"])
+        if _unchanged(was.get(item["asset_uid"]), item):
+            continue                    # checked where it already is: its mounting and history stay as they are
         sources = {k: {"source": v.get("source"), **({"confidence": v.get("confidence")} if v.get("confidence") else {})}
                    for k, v in (item.get("values") or {}).items() if isinstance(v, dict)}
         ops.append({"op": "place", "asset_uid": item["asset_uid"], "kind": "device",
@@ -858,7 +937,6 @@ def apply(db: Session, workspace_id: str, uid: str, identity, actor: str) -> dic
                     "evidence": {"census": c.uid, "values": sources,
                                  "photos": [p["uid"] for p in item["photos"]]
                                  + ([item["seen_in"]["photo"]] if item.get("seen_in") else [])}})
-        photos.setdefault(item["asset_uid"], []).extend(p["uid"] for p in item["photos"])
     result = racks.apply(db, rack, ops, actor) if ops else {"ok": True, "changes": [], "problems": []}
     if not result["ok"]:
         db.rollback()
@@ -868,11 +946,15 @@ def apply(db: Session, workspace_id: str, uid: str, identity, actor: str) -> dic
             att = db.get(Attachment, p)
             if att is not None and att.asset_uid is None:
                 att.asset_uid = asset_uid
+    # Every unit now in the rack says so in its `Located in`, as mounting it through the editor does: the census's
+    # units, and any unit there that did not say it yet. What cannot be written is reported, not hidden.
+    unlocated = racks.elevation(db, rack)["not_located"]
+    notes = racks.follow_location(db, rack, [{"op": "place", "asset_uid": u} for u in unlocated], actor)
     c.state, c.applied_at = "applied", now()
     _save(c, d)
     db.commit()
     return {"ok": True, "rack": {"uid": rack.uid, "key": rack.key, "name": rack.name}, "created": made,
-            "changes": [x["text"] for x in result["changes"]]}
+            "changes": [x["text"] for x in result["changes"]], "notes": notes}
 
 
 # --------------------------------------------------------------------------- what a client reads
@@ -880,8 +962,17 @@ def apply(db: Session, workspace_id: str, uid: str, identity, actor: str) -> dic
 def view(db: Session, c: RackCensus) -> dict:
     d = _data(c)
     rack = db.get(Asset, _rack_uid(d)) if _rack_uid(d) else None
+    known = mounted(db, rack.uid) if rack else []
+    seen = d["rack"].get("seen")
+    if seen and seen.get("units") and known:
+        face = [k for k in known if k["face"] in (seen.get("face") or "front", "both")]
+        hits = matches(seen["units"], positions(seen["units"], None), face)
+        seen = {**seen, "units": [{**u, "in_argus": {"uid": h["asset_uid"], "key": h["key"], "name": h["name"]}
+                                   if h else None} for u, h in zip(seen["units"], hits)]}
+        d = {**d, "rack": {**d["rack"], "seen": seen}}
     return {"uid": c.uid, "state": c.state, "created_by": c.created_by, "created_at": c.created_at,
             "updated_at": c.updated_at,
             "rack": {**d["rack"], "record": {"uid": rack.uid, "key": rack.key, "name": rack.name,
-                                             "units": racks.units_of(rack)} if rack else None},
+                                             "units": racks.units_of(rack)} if rack else None,
+                     "mounted": known},
             "items": d["items"]}

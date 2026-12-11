@@ -1,3 +1,4 @@
+import { DocumentAssetsEditor } from "../../components/assets/DocumentAssetsEditor";
 import { PdfFileName } from "../../components/PdfFileName";
 import { ask, askText, notify } from "../../lib/dialogs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -660,6 +661,11 @@ export function DocumentDetail() {
               </ol>
             )}
           </div>
+
+          {doc.workspace_id === workspaceId && !!rights.data && (rights.data.is_admin || rights.data.documents.includes("modify")) && (
+            <DocumentAssetsEditor key={doc.uid} documentUid={doc.uid} assets={linkAssets.data ?? []}
+              linked={(relations.data ?? []).filter((r) => r.to_type === "asset" && r.relation_type === "describes").map((r) => r.to_uid)} />
+          )}
 
           {/* Links — the references a document carries. */}
           <div className="mt-4">

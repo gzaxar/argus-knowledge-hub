@@ -6,6 +6,7 @@ unit's moves stay readable. A photograph read on the phone ends here too, as the
 evidence.
 """
 import uuid
+from datetime import timedelta
 from dataclasses import dataclass, field, replace
 from typing import Optional
 
@@ -25,6 +26,9 @@ NOT_MOUNTED = RACK_TYPES | {
     "Ethernet Cable", "Fibre Cable", "Fibre Link", "Software Product", "Software License", "Network Segment", "IT Service", "Product Model", "Vendor", "Organization",
     "Contract", "Purchase Order", "Invoice", "Budget Line", "Software Version", "Software Licence", "Installation",
     "Equipment Position", "Work Package", "Virtual Machine",
+    # Records about equipment, not equipment: a registered address, a certificate.
+    "Record", "IT Record", "Address Record", "Commissioning Record", "Inspection Certificate",
+    "Pressure Equipment Certificate",
 }
 
 
@@ -81,8 +85,14 @@ def _slot(row: RackMounting) -> Slot:
 
 
 def current(db: Session, rack_uid: str) -> list[Slot]:
-    rows = db.scalars(select(RackMounting).where(RackMounting.rack_uid == rack_uid, RackMounting.state == "confirmed")
-                      .order_by(RackMounting.start_u.desc().nullslast(), RackMounting.uid))
+    rows = list(db.scalars(select(RackMounting).where(RackMounting.rack_uid == rack_uid, RackMounting.state == "confirmed")
+                           .order_by(RackMounting.start_u.desc().nullslast(), RackMounting.uid)))
+    # What stands on a shelf has no unit of its own: left to right in the order it was put there, not the order of
+    # its rows' uids. Moving the shelf writes them again in that order; a unit taken off and put back goes right.
+    on_shelf = [r for r in rows if r.shelf_uid and r.asset_uid]
+    if len(on_shelf) > 1:
+        ordered = iter(sorted(on_shelf, key=lambda r: (r.valid_from, r.uid)))
+        rows = [next(ordered) if (r.shelf_uid and r.asset_uid) else r for r in rows]
     return [_slot(r) for r in rows]
 
 
@@ -207,7 +217,16 @@ def elevation(db: Session, rack: Asset, slots: Optional[list[Slot]] = None) -> d
             "used_units": used,
             "problems": problems(slots, units, names),
             "plan": _plan_of(db, rack),
-            "unplaced": unplaced(db, rack, slots)}
+            "unplaced": unplaced(db, rack, slots),
+            "not_located": not_located(rack, slots, assets)}
+
+
+def not_located(rack: Asset, slots: list, assets: dict) -> list[str]:
+    """Units mounted here whose `Located in` does not say this rack: mounted by an import or a script that did not
+    write it, or moved since by hand. The rack's page offers to locate them here (POST …/locate)."""
+    here = {rack.uid, rack.key, rack.name}
+    return sorted(s.asset_uid for s in slots if s.asset_uid and s.asset_uid in assets
+                  and (assets[s.asset_uid].attributes or {}).get("argus_location") not in here)
 
 
 def unplaced(db: Session, rack: Asset, slots: list[Slot]) -> list[dict]:
@@ -338,7 +357,7 @@ def _work_out(db: Session, rack: Asset, ops: list[dict]) -> tuple[list[Slot], li
                           start_u=_int(op["start_u"], "the first unit") if "start_u" in op and op["start_u"] is not None else s.start_u,
                           height_u=_int(op["height_u"], "the height in units") if op.get("height_u") is not None else s.height_u,
                           face=str(op.get("face") or s.face),
-                          label=op["label"] if "label" in op else s.label,
+                          label=((str(op["label"]).strip() or None) if op["label"] is not None else None) if "label" in op else s.label,
                           note=op["note"] if "note" in op else s.note)
             before = where(s)
             drop(s)
@@ -364,7 +383,7 @@ def _work_out(db: Session, rack: Asset, ops: list[dict]) -> tuple[list[Slot], li
             name = unit.name if unit else (s.label or s.kind)
             drop(s)
             changes.append({"op": "remove", "mounting": s.uid, "asset_uid": s.asset_uid, "name": name,
-                            "before": where(s), "after": None, "text": f"{name}: taken out of {where(s)}"})
+                            "before": where(s), "after": None, "text": f"{name}: taken off a shelf" if s.shelf_uid else f"{name}: taken out of {where(s)}"})
         else:
             raise RackError(f"operation {i + 1}: {what or 'nothing'} is not place, shelf, reserve, update or remove")
     return slots, closed, changes
@@ -393,12 +412,13 @@ def apply(db: Session, rack: Asset, ops: list[dict], actor: str) -> dict:
             or any(x.kind == s.kind and x.label == s.label and not x.asset_uid and not s.asset_uid for x in slots) \
             else "removed"
         s.row.valid_until = now
-    for s in slots:
-        if s.row is None:
-            db.add(RackMounting(uid=s.uid, workspace_id=rack.workspace_id, rack_uid=rack.uid, asset_uid=s.asset_uid,
-                                kind=s.kind, start_u=s.start_u, height_u=s.height_u, face=s.face,
-                                shelf_uid=s.shelf_uid, label=s.label, note=s.note, source=s.source,
-                                evidence=s.evidence, state="confirmed", valid_from=now, confirmed_by=actor))
+    for i, s in enumerate(x for x in slots if x.row is None):
+        # A microsecond apart, in the order they were given: two units put on one shelf keep their left and right.
+        db.add(RackMounting(uid=s.uid, workspace_id=rack.workspace_id, rack_uid=rack.uid, asset_uid=s.asset_uid,
+                            kind=s.kind, start_u=s.start_u, height_u=s.height_u, face=s.face,
+                            shelf_uid=s.shelf_uid, label=s.label, note=s.note, source=s.source,
+                            evidence=s.evidence, state="confirmed", valid_from=now + timedelta(microseconds=i),
+                            confirmed_by=actor))
     db.flush()
     return {"ok": True, "changes": changes, "problems": [], "elevation": elevation(db, rack)}
 

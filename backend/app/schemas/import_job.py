@@ -13,6 +13,7 @@ class JiraImportRequest(BaseModel):
     base_url: str
     pat: str
     jira_schema_id: str
+    object_type_names: list[str] = Field(default_factory=list, max_length=100)
     merge_strategy: MergeStrategy = "override"
 
 

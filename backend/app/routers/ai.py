@@ -57,6 +57,7 @@ from app.services.text_links import objects_mentioned
 from app.services.ai_suggestions import suggest_document_types
 from app.services.crypto import decrypt_secret, encrypt_secret
 from app.services.llm import Endpoint, LLMError, check
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/v1/ai", tags=["ai"])
 
@@ -471,8 +472,8 @@ async def transcribe_recording(
     if len(content) > MAX_AUDIO_BYTES:
         raise HTTPException(status_code=413, detail=f"That recording is larger than {MAX_AUDIO_BYTES // (1024 * 1024)} MB.")
     try:
-        text = transcribe(endpoint_for(config), content, file.filename or "recording.m4a",
-                          file.content_type or "audio/mp4", language)
+        text = await run_in_threadpool(transcribe, endpoint_for(config), content, file.filename or "recording.m4a",
+                                       file.content_type or "audio/mp4", language)
     except LLMError as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
     return {"text": text}

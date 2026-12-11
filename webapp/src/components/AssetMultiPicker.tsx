@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Asset } from "../api/types";
+import { assetDisplayName, assetMatches } from "../lib/assetPresentation";
 
 /** Search-as-you-type picker for several objects at once.
  *
@@ -16,11 +17,14 @@ export function AssetMultiPicker({
   value,
   onChange,
   placeholder = "Search objects…",
+  subjectFirst = true,
 }: {
   options: Asset[];
   value: string[];
   onChange: (uids: string[]) => void;
   placeholder?: string;
+  /** Documents describe all selected assets equally; tickets have one subject. */
+  subjectFirst?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -34,7 +38,7 @@ export function AssetMultiPicker({
     if (!q) return pool.slice(0, 20);
     return pool
       .filter(
-        (a) => a.name.toLowerCase().includes(q) || a.key.toLowerCase().includes(q),
+        (a) => assetMatches(a, q),
       )
       .slice(0, 20);
   }, [options, query, value]);
@@ -49,17 +53,17 @@ export function AssetMultiPicker({
               key={uid}
               className="inline-flex items-center gap-1 rounded bg-indigo-50 px-1.5 py-0.5 text-xs text-indigo-700"
             >
-              {index === 0 && (
+              {subjectFirst && index === 0 && (
                 <span className="rounded bg-indigo-100 px-1 text-[10px] uppercase tracking-wide">
                   subject
                 </span>
               )}
-              {asset ? `${asset.name} (${asset.key})` : uid}
+              {asset ? `${assetDisplayName(asset)} (${asset.key})` : uid}
               <button
                 type="button"
                 onClick={() => onChange(value.filter((v) => v !== uid))}
                 className="text-indigo-400 hover:text-indigo-700"
-                aria-label={`Remove ${asset?.name ?? uid}`}
+                aria-label={`Remove ${asset ? assetDisplayName(asset) : uid}`}
               >
                 ×
               </button>
@@ -98,7 +102,7 @@ export function AssetMultiPicker({
                     }}
                     className="flex w-full items-baseline gap-2 px-2 py-1.5 text-left text-xs hover:bg-slate-50"
                   >
-                    <span className="truncate text-slate-800">{asset.name}</span>
+                    <span className="truncate text-slate-800">{assetDisplayName(asset)}</span>
                     <span className="shrink-0 font-mono text-slate-400">{asset.key}</span>
                   </button>
                 </li>
@@ -107,7 +111,7 @@ export function AssetMultiPicker({
           )}
         </div>
       </div>
-      {value.length > 1 && (
+      {subjectFirst && value.length > 1 && (
         <p className="mt-1 text-xs text-slate-500">
           The first is the ticket's subject; the others are linked to it.
         </p>

@@ -8,6 +8,7 @@ import { Link } from "react-router-dom";
 import { ApiError, MAP_TILES, placesApi, type PlaceNeighbour, type PlacedFeature } from "../api/client";
 import { FitTo, GeoShape, drawnGeometry, fmtArea, fmtLength, parseGeometry, pointsOf, type LatLng } from "../lib/geo";
 import { FullPage, FullPageActions, useFullPage } from "./FullPage";
+import { useMapHome } from "../lib/mapHome";
 
 const DRAFT_TITLE = { position: "Set its position", route: "Draw its route", outline: "Draw its outline" } as const;
 
@@ -62,6 +63,7 @@ export function LocationCard({ uid, editable }: { uid: string; editable: boolean
   const [viewing, setViewing] = useState(false);
   const l = loc.data;
   const placed = !!(l && (l.location || l.route || l.outline));
+  const home = useMapHome(!!l && !placed && !l.derived);
   const ctx = useQuery({ queryKey: ["asset-location-context", uid], queryFn: () => placesApi.context(uid),
                          enabled: placed && !l?.hidden, retry: false });
   const done = () => {
@@ -95,6 +97,10 @@ export function LocationCard({ uid, editable }: { uid: string; editable: boolean
   const derived = !here ? l.derived ?? null : null;
   const fit = [here, l.route, l.outline].flatMap((f) => (f ? pointsOf(f.geometry) : []));
   if (derived && !fit.length) fit.push(...(derived.outline ? pointsOf(derived.outline) : [[derived.latitude, derived.longitude] as LatLng]));
+  // The building it is in, around it: with only a point of its own, the map shows the building, not a lone dot.
+  const around = !derived?.outline && !l.outline ? l.around ?? null : null;
+  if (around && !l.route) fit.push(...pointsOf(around));
+  if (!fit.length) fit.push(...home);       // nothing known: where the workspace's (or its site's) things are
   const minimum = shapeDraft ? (shapeDraft.kind === "route" ? 2 : 3) : 0;
   const startShape = (kind: "route" | "outline") => {
     const f = kind === "outline" ? l.outline : null;
@@ -125,11 +131,12 @@ export function LocationCard({ uid, editable }: { uid: string; editable: boolean
               </button>
             )}
             <MapContainer center={[41.8217, 12.6726]} zoom={15} className="h-full w-full">
-              <TileLayer url={MAP_TILES.url} attribution={MAP_TILES.attribution} maxZoom={20} />
+              <TileLayer url={MAP_TILES.url} attribution={MAP_TILES.attribution} maxNativeZoom={MAP_TILES.maxNativeZoom} maxZoom={20} />
               <FitTo points={fit} />
               {l.outline && <GeoShape geometry={l.outline.geometry} style={STYLE.outline} />}
               {l.route && <GeoShape geometry={l.route.geometry} style={STYLE.route} />}
               {here && <GeoShape geometry={here.geometry} style={STYLE.position} />}
+              {around && <GeoShape geometry={around} style={{ color: "#2563eb", weight: 1, dashArray: "4", fillOpacity: 0.08 }} />}
               {derived?.outline && <GeoShape geometry={derived.outline} style={{ color: "#2563eb", weight: 1, dashArray: "4", fillOpacity: 0.08 }} />}
               {derived && (
                 <CircleMarker center={[derived.latitude, derived.longitude]} radius={7}

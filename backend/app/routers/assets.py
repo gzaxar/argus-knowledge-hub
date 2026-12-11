@@ -103,6 +103,8 @@ def list_assets(
                                              "Without it, every record (deleted and retired ones are not left out)."),
     offset: int = Query(0, ge=0),
     include_retired: bool = Query(False, description="A page also holds retired and merged records."),
+    places: bool = Query(False, description="Only places: Location and every type below it (a building, a room, an "
+                                            "area, a rack) — to choose where something is."),
     workspace_id: str = Depends(require_permission("read")),
     grants=Depends(get_grants),
     db: Session = Depends(get_db),
@@ -114,6 +116,9 @@ def list_assets(
     if schema_uid:
         stmt = stmt.where(Asset.schema_uid.in_(_with_subtypes(db, schema_uid)) if include_subtypes
                           else Asset.schema_uid == schema_uid)
+    if places:
+        from app.services.sites import place_types
+        stmt = stmt.where(Asset.schema_uid.in_(place_types(db)))
     if q and q.strip():
         from app.services.identifiers import text_clause
         stmt = stmt.where(text_clause(db, grants, q))

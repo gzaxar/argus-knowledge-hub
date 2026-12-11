@@ -1,5 +1,6 @@
 import { ask } from "../lib/dialogs";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { workspacesApi } from "../api/client";
 import {
   getActiveProfileId,
@@ -19,6 +20,19 @@ export function WorkspaceSwitcher() {
   const profiles = listProfiles();
   const activeId = getActiveProfileId();
   const active = profiles.find((p) => p.id === activeId);
+
+  // Closed by Esc, by a click anywhere else, and when the page changes — never left open over the page.
+  const box = useRef<HTMLDivElement>(null);
+  const { pathname } = useLocation();
+  useEffect(() => { setOpen(false); }, [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); setAdding(false); } };
+    window.addEventListener("mousedown", away);
+    window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("mousedown", away); window.removeEventListener("keydown", esc); };
+  }, [open]);
 
   useEffect(() => {
     if (active?.authType === "oidc") {
@@ -52,7 +66,7 @@ export function WorkspaceSwitcher() {
       : active?.name ?? "Select workspace";
 
   return (
-    <div className="relative border-b border-slate-200 px-2 py-2">
+    <div ref={box} className="relative border-b border-slate-200 px-2 py-2">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

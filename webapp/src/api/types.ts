@@ -409,6 +409,7 @@ export interface JiraImportInput {
   base_url: string;
   pat: string;
   jira_schema_id: string;
+  object_type_names?: string[];
   merge_strategy?: MergeStrategy;
 }
 
@@ -485,6 +486,7 @@ export interface JiraImportConfigParams {
   source: "jira";
   base_url: string;
   jira_schema_id: string;
+  object_type_names?: string[];
   pat?: string;
 }
 

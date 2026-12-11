@@ -505,10 +505,11 @@ def _sharing(db: Session, place: Asset) -> dict:
 @router.get("/assets/{uid}/site-sharing")
 def get_site_sharing(uid: str, workspace_id: str = Depends(require_permission("read")), grants=Depends(get_grants),
                      db: Session = Depends(get_db)):
-    """Whether a site's place is shared with the site's facilities, or withheld (itself, or by a place it is in)."""
+    """Whether a site's place is shared with the site's facilities, or withheld (itself, or by a place it is in).
+    A place of a workspace that is not a site answers `null`: there is nothing to share, and asking is no error."""
     place = _place(db, uid, workspace_id, grants, modify=True)
     if not sites.is_site(db, place.workspace_id):
-        raise HTTPException(status_code=422, detail={"error": "this workspace is not a site", "code": "site"})
+        return None
     return _sharing(db, place)
 
 

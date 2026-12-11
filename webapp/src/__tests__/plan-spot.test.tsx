@@ -38,8 +38,12 @@ describe("a device with no point of its own on a plan", () => {
     renderWith(<IndoorCard uid="nf-sc-dh1" editable={false} />);
 
     expect(await screen.findByText(/Not placed itself, but it is in/)).toHaveTextContent("Rack R-A01");
-    expect(screen.getByText(/No point of its own on a plan: shown where its rack/)).toHaveTextContent("NF-RACK-A01");
-    expect(screen.getByTestId("plan")).toHaveTextContent("here, in NF-RACK-A01@60,100!");
+    // The place by its name, as a person calls it (it said ELI-ARE-0002 for the ROOF area).
+    expect(screen.getByText(/No point of its own on a plan: shown where its rack/)).toHaveTextContent("Rack R-A01");
+    expect(screen.getByTestId("plan")).toHaveTextContent("here, in Rack R-A01@60,100!");
+    // Seen in 3D too: the plan's scene with the device chosen, else its rack.
+    expect(screen.getByRole("link", { name: "See it in 3D" }))
+      .toHaveAttribute("href", "/plans/pl/3d?focus=nf-sc-dh1&in=nf-rack-a01");
     fireEvent.click(screen.getByRole("button", { name: "Show on the floor plan" }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
@@ -101,5 +105,19 @@ describe("a room on its building's plan", () => {
     expect(plan).not.toHaveTextContent("here@");                          // its own point would cover a rack
     fireEvent.click(screen.getByRole("button", { name: /RK-2 · Storage rack/ }));
     expect(location()).toBe("/racks/rk-2");
+  });
+});
+
+describe("an area drawn on its building's plan (ELI-NP's CORRIDOR)", () => {
+  it("says its floors and plan are its building's, not that it has none yet", async () => {
+    vi.spyOn(placesApi, "location").mockResolvedValue({ uid: "cor", hidden: false, map_layer: "places" } as never);
+    vi.spyOn(indoorApi, "indoors").mockResolvedValue({ ...view, uid: "cor", spot: { ...view.spot!, via: null, path: [] } });
+    vi.spyOn(indoorApi, "levels").mockResolvedValue({ levels: [], plans: [] });
+    renderWith(<IndoorCard uid="cor" editable />);
+    const said = await screen.findByText(/None of its own\./);
+    expect(said).toHaveTextContent("It is on the plan Hub Building — ground floor (Ground floor)");
+    expect(screen.getByRole("link", { name: "3D" })).toHaveAttribute("href", "/plans/pl/3d");
+    expect(screen.getByText(/None of its own — its building's floors/)).toBeInTheDocument();
+    expect(screen.queryByText("None yet.")).toBeNull();
   });
 });

@@ -58,6 +58,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  // Enter pressed while the search for what was typed is still on its way: open the first result once it is here,
+  // not the quick action that happened to be first meanwhile (a key typed fast landed on "Report an issue").
+  const [enterPending, setEnterPending] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const debounced = useDebounced(query.trim(), 180);
 
@@ -65,6 +68,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     if (open) {
       setQuery("");
       setActive(0);
+      setEnterPending(false);
       setTimeout(() => inputRef.current?.focus(), 0);
     }
   }, [open]);
@@ -147,6 +151,14 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     setActive(0);
   }, [debounced]);
 
+  const searching = query.trim().length >= 2 && (debounced !== query.trim() || results.isFetching);
+  useEffect(() => {
+    if (!enterPending || searching) return;
+    setEnterPending(false);
+    const first = flat[0];
+    if (first) { onClose(); navigate(first.to); }
+  }, [enterPending, searching, flat]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!open) return null;
 
   const go = (item: Item | undefined) => {
@@ -167,7 +179,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       setActive((i) => Math.max(i - 1, 0));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      go(flat[active]);
+      if (searching && active === 0) setEnterPending(true);
+      else go(flat[active]);
     }
   };
 
@@ -190,6 +203,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           </span>
           <input
             ref={inputRef}
+            autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search assets, tickets and documents — name, key, serial, IP, code…"

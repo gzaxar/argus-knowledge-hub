@@ -200,6 +200,41 @@ class PortabilityJob(Base):
 
 
 
+class PortabilityFollow(Base):
+    """A Git repository's chain of increments, imported here as it is published (app.portability.follows).
+
+    Set on a finalized import from Git: each run lists the repository's increments of that chain, and takes every
+    one after the last export applied here from the same origin through the usual steps - fetch, verification, dry
+    run, approval, load, reconciliation, finalization - one after the other, in order. Setting it is the standing
+    approval of its imports, uninspected files included. A run stops at the first import a person must look at
+    (a dry run that blocks, a failure) and leaves it on the Portability page; the next run carries on from it."""
+    __tablename__ = "portability_follows"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    source_import_id: Mapped[str] = mapped_column(String, index=True)
+    repository: Mapped[str] = mapped_column(String)
+    tag_prefix: Mapped[str] = mapped_column(String)                        # export/increment/<scope>/
+    origin: Mapped[str] = mapped_column(String, index=True)                # the exporting instance
+    mode: Mapped[str] = mapped_column(String)                              # the import mode each run uses
+    decisions: Mapped[dict] = mapped_column(JSONB, default=dict)
+    every_minutes: Mapped[int] = mapped_column(Integer)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    next_run_at: Mapped[Optional[object]] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    running_since: Mapped[Optional[object]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_run_at: Mapped[Optional[object]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_outcome: Mapped[Optional[str]] = mapped_column(String, nullable=True)  # imported | up_to_date | waiting | failed
+    last_message: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    last_import_id: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    last_applied_tag: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+    runs: Mapped[int] = mapped_column(Integer, default=0)
+    imported: Mapped[int] = mapped_column(Integer, default=0)
+    created_by: Mapped[str] = mapped_column(String)
+    updated_by: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    created_at: Mapped[object] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[object] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 class PortabilitySchedule(Base):
     """A published Git export, repeated at an interval (app.portability.schedules).
 

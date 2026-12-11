@@ -545,6 +545,10 @@ def _describe(db: Session, kind: str, uid: str) -> Optional[str]:
 
 
 SHARED_MARGIN = 0.05
+# With nothing of the workspace's own to compare with (a new workspace, a record known only by its name), what other
+# workspaces share is listed only when it is truly close: a new rack was otherwise "related" to a dozen catalogue
+# models at 0.45–0.53, which is the noise of any two short descriptions.
+SHARED_ALONE = 0.6
 
 
 def related(db: Session, workspace_id: str, kind: str, uid: str, endpoint: Optional[Endpoint] = None,
@@ -591,7 +595,7 @@ def related(db: Session, workspace_id: str, kind: str, uid: str, endpoint: Optio
     # What another workspace shares (a catalogue of product models, say) is listed only when it is about as close as
     # this workspace's own best match: a shared catalogue must not crowd out the records of the workspace itself.
     own_best = max((r["score"] for r in best.values() if not r["_shared"]), default=None)
-    floor = own_best - SHARED_MARGIN if own_best is not None else min_score
+    floor = own_best - SHARED_MARGIN if own_best is not None else max(min_score, SHARED_ALONE)
     kept = [r for r in best.values() if not r["_shared"] or r["score"] >= floor]
     for r in kept:
         r.pop("_shared")

@@ -28,6 +28,7 @@ import { TransferItemAction } from "../../components/TransferItemAction";
 import { effectiveAttributes, inheritedKeys, oneVendorField } from "../../lib/schemaAttributes";
 import { empty } from "../../components/AttributeFields";
 import { ModelComponents } from "../../components/ModelComponents";
+import { assetDisplayName } from "../../lib/assetPresentation";
 import { AssetContextPanel } from "../../components/hub/ContextPanels";
 import { SemanticRelated } from "../../components/SemanticRelated";
 import { LocationCard } from "../../components/LocationCard";
@@ -38,6 +39,21 @@ import { openInWorkspace } from "../../api/session";
 import { ExportMenu } from "../../components/ExportMenu";
 import { FollowButton } from "../../components/FollowButton";
 import { useShowKeys } from "../../api/displayPrefs";
+
+/** The records a relation's target text names: the list's label exactly, else a key or a name exactly (any case),
+ *  else the one whose label holds the text. Several or none: the person picks from the list. */
+export function resolveTarget(text: string, records: { uid: string; name: string; key?: string | null }[]): string[] {
+  const t = text.trim().toLowerCase();
+  if (!t) return [];
+  const label = (x: { name: string; key?: string | null }) => (x.key ? `${x.name} (${x.key})` : x.name).toLowerCase();
+  for (const match of [(x: typeof records[number]) => label(x) === t,
+                       (x: typeof records[number]) => (x.key ?? "").toLowerCase() === t,
+                       (x: typeof records[number]) => x.name.toLowerCase() === t]) {
+    const hits = records.filter(match);
+    if (hits.length) return hits.map((x) => x.uid);
+  }
+  return records.filter((x) => label(x).includes(t)).map((x) => x.uid);
+}
 
 function SectionCard({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
@@ -75,6 +91,8 @@ export function AssetDetail() {
   const [relationTarget, setRelationTarget] = useState("");
   const [relationType, setRelationType] = useState("");
   const [relationTargetText, setRelationTargetText] = useState("");
+  // Why Add did nothing: the text names no record, or several (it used to do nothing, silently).
+  const [relationProblem, setRelationProblem] = useState<string | null>(null);
   const targetLabel = (x: { name: string; key?: string | null }) => (x.key ? `${x.name} (${x.key})` : x.name);
   const [showGraph, setShowGraph] = useState(false);
   const [labelType, setLabelType] = useState<string>(LABEL_TYPES[0]);
@@ -169,7 +187,7 @@ export function AssetDetail() {
   // The relations the hub knows the meaning of: one of these counts in impact and root-cause analysis.
   const knownRelations = useQuery({ queryKey: ["relation-semantics"], queryFn: graphApi.relationSemantics, staleTime: 3600_000 });
   const addRelationMutation = useMutation({
-    mutationFn: () => relationsApi.create(uid!, relationTarget, relationType),
+    mutationFn: (target: string) => relationsApi.create(uid!, target, relationType.trim()),
     onSuccess: () => {
       setRelationTarget("");
       setRelationTargetText("");
@@ -244,7 +262,7 @@ export function AssetDetail() {
           />
           <div className="min-w-0">
             <h1 className="flex flex-wrap items-center gap-2 break-words text-xl font-semibold text-slate-900 sm:text-2xl">
-              {a.name}
+              {assetDisplayName(a)}
               {a.is_global && (
                 <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-700">
                   Global
@@ -258,6 +276,7 @@ export function AssetDetail() {
                 </span>
               )}
             </h1>
+            {assetDisplayName(a) !== a.name && <p className="text-xs text-slate-500">Source name: {a.name}</p>}
             <p className="break-all text-sm text-slate-500 sm:break-normal">
               {showKeys && <>{a.key} · </>}
               {/* The type, once, opening its definition: "Ion Pump · schema: Ion Pump" said it twice. */}
@@ -375,73 +394,22 @@ export function AssetDetail() {
           }
         >
           <div className="space-y-3 text-sm">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Outbound {outbound.length > 0 && `(${outbound.length})`}
-              </p>
-              {outbound.length === 0 && <p className="text-slate-400">None</p>}
-              {outbound.map((r) => (
-                <div key={r.id} className="flex items-center justify-between">
-                  <span>
-                    {r.relation_type} →{" "}
-                    <Link to={`/assets/${r.to_asset_uid}`} className="hover:underline">
-                      {assetName(r.to_asset_uid)}
-                    </Link>
-                  </span>
-                  {r.derivation && r.derivation !== "ledger" ? (
-                    <span
-                      className="text-[11px] text-slate-400"
-                      title="Follows from other facts (a location, an installation, a port): change those, not this"
-                    >
-                      derived
-                    </span>
-                  ) : (
-                    <button
-                      onClick={() => deleteRelationMutation.mutate(r.id)}
-                      className="text-xs text-red-500 hover:text-red-700"
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Inbound {inbound.length > 0 && `(${inbound.length})`}
-              </p>
-              {inbound.length === 0 && <p className="text-slate-400">None</p>}
-              {inbound.map((r) => (
-                <div key={r.id} className="flex items-center justify-between">
-                  <span>
-                    <Link to={`/assets/${r.from_asset_uid}`} className="hover:underline">
-                      {assetName(r.from_asset_uid)}
-                    </Link>{" "}
-                    → {r.relation_type}
-                  </span>
-                  {r.derivation && r.derivation !== "ledger" ? (
-                    <span
-                      className="text-[11px] text-slate-400"
-                      title="Follows from other facts (a location, an installation, a port): change those, not this"
-                    >
-                      derived
-                    </span>
-                  ) : (
-                    <button
-                      onClick={() => deleteRelationMutation.mutate(r.id)}
-                      className="text-xs text-red-500 hover:text-red-700"
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
+            <RelationList title="Outbound" relations={outbound}
+                          other={(r) => r.to_asset_uid} name={assetName} outbound
+                          onRemove={(id) => deleteRelationMutation.mutate(id)} />
+            <RelationList title="Inbound" relations={inbound}
+                          other={(r) => r.from_asset_uid} name={assetName} outbound={false}
+                          onRemove={(id) => deleteRelationMutation.mutate(id)} />
           </div>
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (relationTarget && relationType.trim()) addRelationMutation.mutate();
+              if (!relationType.trim()) { setRelationProblem("Say which relation (e.g. part of, powers, located in)."); return; }
+              const found = relationTarget ? [relationTarget] : resolveTarget(relationTargetText, (allAssets.data ?? []).filter((x) => x.uid !== a.uid));
+              if (found.length === 1) { setRelationProblem(null); addRelationMutation.mutate(found[0]); return; }
+              setRelationProblem(found.length === 0
+                ? `No record is called “${relationTargetText.trim()}”: type part of its name or key and pick it from the list.`
+                : `${found.length} records match “${relationTargetText.trim()}”: pick one from the list.`);
             }}
             className="mt-3 flex gap-2"
           >
@@ -450,6 +418,7 @@ export function AssetDetail() {
               value={relationTargetText}
               onChange={(e) => {
                 setRelationTargetText(e.target.value);
+                setRelationProblem(null);
                 const hit = allAssets.data?.find((x) => x.uid !== a.uid && targetLabel(x) === e.target.value);
                 setRelationTarget(hit ? hit.uid : "");
               }}
@@ -476,6 +445,7 @@ export function AssetDetail() {
               Add
             </button>
           </form>
+          {relationProblem && <p role="alert" className="mt-1 text-[11px] text-rose-700">{relationProblem}</p>}
           {knownRelations.data && relationType.trim() && !knownRelations.data.relations[relationType.trim()] && (
             <p className="mt-1 text-[11px] text-amber-700">
               “{relationType.trim()}” is not a relation ARGUS knows the meaning of: it is kept as a plain link and does
@@ -742,3 +712,61 @@ function NotHere({ uid }: { uid: string }) {
   }
   return <p className="text-sm text-red-600">Asset not found.</p>;
 }
+
+/** How many of one kind of relation are shown before "show all": a place with forty records in it, or a switch with
+ *  every port connected, made Relations longer than the rest of the page. */
+export const RELATIONS_SHOWN = 5;
+
+type RelationRow = { id: number; relation_type: string; from_asset_uid: string; to_asset_uid: string; derivation?: string | null };
+
+/** One direction's relations, by kind, each kind with its count and its first few; the rest on request. */
+export function RelationList({ title, relations, other, name, outbound, onRemove }: {
+  title: string; relations: RelationRow[]; other: (r: RelationRow) => string; name: (uid: string) => string;
+  outbound: boolean; onRemove: (id: RelationRow["id"]) => void;
+}) {
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const kinds = new Map<string, RelationRow[]>();
+  for (const r of relations) kinds.set(r.relation_type, [...(kinds.get(r.relation_type) ?? []), r]);
+  return (
+    <div>
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+        {title} {relations.length > 0 && `(${relations.length})`}
+      </p>
+      {relations.length === 0 && <p className="text-slate-400">None</p>}
+      {[...kinds.entries()].map(([kind, rows]) => {
+        const all = open[kind] || rows.length <= RELATIONS_SHOWN + 1;
+        const shown = all ? rows : rows.slice(0, RELATIONS_SHOWN);
+        return (
+          <div key={kind} data-relation-kind={kind}>
+            {rows.length > 1 && <p className="mt-1 text-[11px] text-slate-500">{kind} ({rows.length})</p>}
+            {shown.map((r) => (
+              <div key={r.id} className="flex items-center justify-between">
+                <span>
+                  {outbound ? <>{r.relation_type} → <Link to={`/assets/${other(r)}`} className="hover:underline">{name(other(r))}</Link></>
+                    : <><Link to={`/assets/${other(r)}`} className="hover:underline">{name(other(r))}</Link> → {r.relation_type}</>}
+                </span>
+                {r.derivation && r.derivation !== "ledger" ? (
+                  <span className="text-[11px] text-slate-400"
+                        title="Follows from other facts (a location, an installation, a port): change those, not this">derived</span>
+                ) : (
+                  <button onClick={() => onRemove(r.id)} className="text-xs text-red-500 hover:text-red-700">Remove</button>
+                )}
+              </div>
+            ))}
+            {rows.length > shown.length && (
+              <button type="button" onClick={() => setOpen({ ...open, [kind]: true })} className="text-xs text-indigo-600 hover:underline">
+                show all {rows.length} “{kind}”
+              </button>
+            )}
+            {open[kind] && rows.length > RELATIONS_SHOWN + 1 && (
+              <button type="button" onClick={() => setOpen({ ...open, [kind]: false })} className="ml-2 text-xs text-slate-500 hover:underline">
+                show fewer
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+

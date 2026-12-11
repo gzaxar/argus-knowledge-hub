@@ -133,7 +133,8 @@ def start_job(db: Session, config: ImportConfig, identity, add_task: Callable) -
     db.commit()
     ws, merge = config.workspace_id, config.merge_strategy
     if config.source == "jira":
-        add_task(run_jira_import, job.uid, ws, p["base_url"], pat, p["jira_schema_id"], merge)
+        add_task(run_jira_import, job.uid, ws, p["base_url"], pat, p["jira_schema_id"], merge,
+                 **({"object_type_names": p["object_type_names"]} if p.get("object_type_names") else {}))
     elif config.source == "jira-issues":
         add_task(run_jira_issue_import, job.uid, ws, p["base_url"], pat, p["jql"], merge, p.get("schema_uid"),
                  p.get("link_assets", True))

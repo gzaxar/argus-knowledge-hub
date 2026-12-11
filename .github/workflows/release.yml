@@ -15,7 +15,9 @@ env:
   BACKEND_IMAGE: ghcr.io/infn-argus/argus-knowledge-hub-backend
   WEB_IMAGE: ghcr.io/infn-argus/argus-knowledge-hub-web
   POSTGRES_IMAGE: ghcr.io/infn-argus/argus-knowledge-hub-postgres
-  VALUES: charts/argus-knowledge-hub/values-production.yaml charts/argus-knowledge-hub/values-k8sda.yaml
+  # The chart's own defaults (values.yaml) follow the latest release too, for installations whose values live
+  # elsewhere and set no tag of their own.
+  VALUES: charts/argus-knowledge-hub/values.yaml charts/argus-knowledge-hub/values-production.yaml charts/argus-knowledge-hub/values-k8sda.yaml
   # Built into the web app (Vite): where the browser signs in and finds the API in production.
   WEB_KEYCLOAK: https://keycloak.90.147.174.30.myip.cloud.infn.it/realms/argus
   # The web's INFN login signs in with INFN AAI directly (the API also trusts Keycloak and Google: values-production).
@@ -111,7 +113,7 @@ jobs:
         env:
           VERSION: ${{ needs.publish.outputs.version }}
         run: |
-          # Both installations: INFN Cloud (values-production.yaml) and LNF k8sda (values-k8sda.yaml).
+          # The chart's defaults (values.yaml) and both installations: INFN Cloud (values-production.yaml) and LNF k8sda (values-k8sda.yaml).
           for values in $VALUES; do
             sed -i -E "s/^(    tag: ).*/\1\"${VERSION}\"/" "$values"
             grep -q "tag: \"${VERSION}\"" "$values"

@@ -57,11 +57,18 @@ A simplified 3D view of a floor plan (three.js, loaded only when the page is ope
 rooms as glass walls 2.8 m high, zones tinted on the floor, cables and pipes as lines, racks as 2 m cabinets with
 their units at their units (U1 at 0.1 m, 44.45 mm a unit; front units towards the front, 0U strips at the rear),
 beamline components at 1.2 m, fixed plant as 1.6 m blocks, other devices as small cubes. It opens, and **Reset
-view** returns, with the whole floor in view from the south, about 55° above it, whatever the shape of the window.
+view** returns, with the whole floor in view from the south, about 55° above it, whatever the shape of the window. A record placed on an upper floor stands that high above the plan's ground (`floor_m`: the floor's
+elevation, else its order × 4 m): a plan of the whole building shows the first floor's racks above the ground
+floor's. A room or an area placed by a point is on the *places* layer, with the accesses, and has no body in 3D
+(its walls come from an outline or a drawn plan). A scroll zooms
+towards what the pointer is on; a double click goes to it (a rack, a unit, a room): the view then turns around it,
+close enough for it to fill the view.
 
 `scene` is `layers` plus `metres_per_px` (from the plan's placement on the map; 0.1 m when it is not placed,
 `scale_known: false`), `units` (each unit held in a rack on the plan, with its rack, units and face) and `relations`
-between everything the plan shows. Relations that say where or what a record is (`located in`, `port of`,
+between everything the plan shows; on a plan ARGUS drew (docs/plan-drawing.md), `drawn_rooms` — its rooms as walls,
+in the plan's pixels, each with the room record it stands for (`uid`, or null for a room only drawn). A room record
+with walls is not also a point in `items`, and a room already outlined on the map is not drawn twice. Relations that say where or what a record is (`located in`, `port of`,
 `part of`, `installed at`…: `NOT_DRAWN`) are not drawn: placing shows them.
 
 On the page, relations are arcs coloured by type, higher the farther apart their ends; they can be limited to some

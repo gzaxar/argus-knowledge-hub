@@ -1,0 +1,26 @@
+# The provenance every record imported from GLPI carries: GLPI among the sources, its page and what ARGUS does
+# not map. Until it 1.3 and core-objects 2.5 this was in those packages, in every workspace.
+
+extends:
+  - area: ticket_types
+    type: base
+    options:
+      argus_source:
+        - {id: glpi, value: GLPI}
+  - type: Item
+    attributes:
+      - {key: glpi_url, name: GLPI link, readonly: true}
+      - {key: glpi_unmapped, name: Other GLPI fields, type: text, readonly: true, description: "GLPI fields ARGUS does not map, as GLPI gave them (JSON)."}
+    options:
+      argus_source:
+        - {id: glpi, value: GLPI}
+  - type: Record
+    attributes:
+      - {key: glpi_url, name: GLPI link, readonly: true}
+      - {key: glpi_unmapped, name: Other GLPI fields, type: text, readonly: true, description: "GLPI fields ARGUS does not map, as GLPI gave them (JSON)."}
+    options:
+      argus_source:
+        - {id: glpi, value: GLPI}
+
+imports:
+  - {importer: glpi, description: "GLPI 10 or 11 through its REST API: assets, network ports, software and licences, locations, contracts, tickets, problems, changes and documents; custom assets and fields through a reviewed schema proposal."}

@@ -31,7 +31,7 @@ describe("records no longer in use", () => {
     ]);
     vi.spyOn(schemasApi, "list").mockResolvedValue([]);
     vi.spyOn(workspacesApi, "listMine").mockResolvedValue([]);
-    renderWith(<AssetSearch />);
+    renderWith(<AssetSearch />, { path: "/assets?layout=table" });
     expect(await screen.findByText("DHSA11")).toBeInTheDocument();
     expect(screen.queryByText("DIPA11")).not.toBeInTheDocument();
     expect(screen.queryByText("GONE01")).not.toBeInTheDocument();

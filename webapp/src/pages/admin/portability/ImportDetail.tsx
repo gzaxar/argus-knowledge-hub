@@ -5,6 +5,7 @@ import { portabilityApi, problemText, workspacesApi } from "../../../api/client"
 import type { DryRunReport, ImportView, ReconciliationReport } from "../../../api/portabilityTypes";
 import { ActionButton, bytes, Details, Empty, ErrorBox, ExplanationPanel, FailedItem, IMPORT_STEPS, JobProgress, JobsPanel, KV, Labels,
   LegalHold, Mono, PolicySummary, Section, StateBadge, Steps, UninspectedList, useJob, when } from "./shared";
+import { FollowPanel } from "./Follows";
 import { DRY_RUN_OUTCOMES, familyExplanation, invariantExplanation, projectionExplanation } from "./explain";
 
 type Step = "fetch-git" | "verify" | "approve" | "execute" | "resume" | "finalize";
@@ -198,6 +199,7 @@ export function ImportDetailPage() {
         <p className="text-sm text-rose-700">The origin chain no longer verifies: open the details below (Origin chain).</p>
       )}
       {i.state === "finalized" && i.mode === "evidence" && <Evidence id={i.id} />}
+      <FollowPanel i={i} isAdmin={!!cfg.data?.is_admin} />
       <Details label="Show details: source and signature, verification, archive, jobs, origin chain, audit, retention">
           <div className="grid gap-4 lg:grid-cols-2">
             <Section title="Source and signature">
@@ -422,6 +424,8 @@ function DryRun({ r, current, onResolve, resolving, onAccept }: { r: DryRunRepor
       <Issues title="Blocking" items={otherBlocking.map((b) => `${b.family} ${b.key}: ${b.reason}`)} tone="rose" />
       <Issues title="Catalogue conflicts (never overwritten; review the type here)" tone="rose"
               items={(r.catalogue_conflicts ?? []).map((c) => `${c.key}: ${c.reason}`)} />
+      <Issues title="Documents given a new code here (their code is another document's in this installation; uid, revisions and links unchanged)" tone="slate"
+              items={(r.document_codes ?? []).map((d) => `${d.code} (document ${d.uid.slice(0, 8)})`)} />
       <Issues title="Identity candidates (opened for review after import, never merged)" tone="amber"
               items={(r.identity_candidates ?? []).map((c) => `${c.identifier} ${c.value}: archive ${c.archive.slice(0, 8)} ↔ here ${c.here.slice(0, 8)}`)} />
       <Issues title={`Unresolved references (${r.unresolved_reference_count ?? 0}; outcome: ${r.unresolved_references_outcome})`} tone="amber"
@@ -465,7 +469,8 @@ function DivergentCatalogue({ items, current, onResolve, running }: {
           return (
             <div key={id} className="rounded border border-amber-200 bg-white p-2 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono font-medium text-slate-800">{it.family} · {it.key}</span>
+                <span className="font-mono font-medium text-slate-800">{it.family} · {it.key}
+                  {it.name && <span className="ml-2 font-sans font-normal text-slate-600">{it.name}</span>}</span>
                 <div className="flex gap-1">
                   <button type="button" onClick={() => setChoices({ ...choices, [id]: "keep_local" })}
                           className={`rounded px-2 py-0.5 ${choice === "keep_local" ? "bg-slate-900 text-white" : "border border-slate-300 text-slate-700 hover:bg-slate-50"}`}>
@@ -703,8 +708,9 @@ function Blocked({ report }: { report: DryRunReport }) {
   const unresolved = (report.unresolved_reference_count ?? 0) > 0 && report.unresolved_references_outcome !== "defer";
   const byFamily = new Map<string, number>();
   for (const b of report.blocking ?? []) byFamily.set(b.family, (byFamily.get(b.family) ?? 0) + 1);
-  const divergent = (report.blocking ?? []).filter((b) => b.reason.startsWith("same key, different content"));
-  const other = (report.blocking ?? []).filter((b) => !b.reason.startsWith("same key, different content"));
+  const divergent = (report.blocking ?? []).filter((b) => b.reason.startsWith("same key, different"));
+  const other = (report.blocking ?? []).filter((b) => !b.reason.startsWith("same key, different"));
+  const choosable = divergent.filter((b) => b.resolvable);
   return (
     <div className="w-full rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">
       <p className="font-medium">The dry run found what stops this import. To go on:</p>
@@ -716,9 +722,16 @@ function Blocked({ report }: { report: DryRunReport }) {
             <b> leave unresolved and list them in the reconciliation</b>, then <b>Run the dry run with these decisions</b>.
           </li>
         )}
-        {divergent.length > 0 && (
+        {choosable.length > 0 && (
           <li>
-            <b>{divergent.length} record(s)</b> ({[...new Set(divergent.map((d) => d.family))].join(", ")}) already exist here
+            <b>{choosable.length} record(s)</b> ({[...new Set(choosable.map((d) => d.family))].join(", ")}) exist here with a
+            different definition. For each, under <i>Divergent rows</i> in the dry run below, choose <b>Keep what&apos;s here</b> or{" "}
+            <b>Use the archive&apos;s version</b> (what differs is shown side by side), then <b>Apply and re-run the dry run</b>.
+          </li>
+        )}
+        {divergent.length > choosable.length && (
+          <li>
+            <b>{divergent.length - choosable.length} record(s)</b> ({[...new Set(divergent.filter((d) => !d.resolvable).map((d) => d.family))].join(", ")}) already exist here
             with different content, made here rather than by this archive's origin. ARGUS never overwrites them: change or
             remove them here first, or discard this import. They are listed under <i>Blocking</i> in the dry run below.
           </li>

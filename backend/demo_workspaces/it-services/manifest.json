@@ -447,7 +447,7 @@
     "types": {
       "file": "records/types.jsonl",
       "rows": 116,
-      "sha256": "8d18682878e610435a9d0a8699c90bebe55a363c51a05ab022a975667b38c273"
+      "sha256": "3e48727af0824e76fa5c9262356a9b7ba50340fa63f14d8d4bd552897e2e0e77"
     },
     "workspace": {
       "file": "records/workspace.jsonl",
@@ -456,8 +456,8 @@
     },
     "workspace_packages": {
       "file": "records/workspace_packages.jsonl",
-      "rows": 8,
-      "sha256": "92b2e088adad183654ffc71a38a64a04531fe36dc08af551f9c83d96c8f38e5f"
+      "rows": 9,
+      "sha256": "9bfb7b505ce1cb57bf0c07d065940d386bf0b60ee7185c997a04737efb351edc"
     }
   },
   "files": [
@@ -1068,8 +1068,8 @@
     },
     {
       "path": "records/types.jsonl",
-      "sha256": "8d18682878e610435a9d0a8699c90bebe55a363c51a05ab022a975667b38c273",
-      "size": 145405
+      "sha256": "3e48727af0824e76fa5c9262356a9b7ba50340fa63f14d8d4bd552897e2e0e77",
+      "size": 145412
     },
     {
       "path": "records/workspace.jsonl",
@@ -1078,8 +1078,8 @@
     },
     {
       "path": "records/workspace_packages.jsonl",
-      "sha256": "92b2e088adad183654ffc71a38a64a04531fe36dc08af551f9c83d96c8f38e5f",
-      "size": 1627
+      "sha256": "9bfb7b505ce1cb57bf0c07d065940d386bf0b60ee7185c997a04737efb351edc",
+      "size": 1814
     }
   ],
   "format": "argus-workspace-bundle",
@@ -1109,19 +1109,19 @@
       "version": "2.0.0"
     },
     {
-      "checksum": "7b1ef7f7e86d3f44339769125cc772c6baeceaa75093c33ae5c7339cecf223d3",
+      "checksum": "b3d67c91eb133e4b61630b3649191e70f93ee671f6e258af7fa3c03d269f857e",
       "id": "core-objects",
-      "version": "2.4.0"
+      "version": "2.5.0"
     },
     {
-      "checksum": "da16f5f399767c53d195468d458d527b3813dbc55c04ec5ce3885e266bdfb6ef",
+      "checksum": "17f396cb1b728c927105d6d62a39dc292e5c945fed01de320601972a95bc0765",
       "id": "core-records",
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     {
-      "checksum": "ec344c22615aa2671d161d0d6faa6b12dd435d5441f699ed420ea1d03e504cbd",
+      "checksum": "dd4ab0d8de4ea1088af1c5cafcb5a39ac8741a18d8e23b16505d9e9afdc79039",
       "id": "it",
-      "version": "1.2.0"
+      "version": "1.3.0"
     },
     {
       "checksum": "63cbf6d75cfd60e16df819c2f8bdf793ffe7e9c0a38382bf53416e7ca07830e4",
@@ -1141,6 +1141,11 @@
     {
       "checksum": "f62f155a74a7e00b41d2d77e45838de1fc22cd3f0854518618154a061c948316",
       "id": "administration",
+      "version": "1.0.0"
+    },
+    {
+      "checksum": "9309db70a0b104e5696db88c144c916818bee77ea0edf2320ce04628720b388b",
+      "id": "glpi",
       "version": "1.0.0"
     }
   ],

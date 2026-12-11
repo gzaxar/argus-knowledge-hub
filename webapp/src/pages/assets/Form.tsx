@@ -14,6 +14,8 @@ import { SchemaBrowser, subtree } from "../../components/SchemaBrowser";
 import { SchemaPicker } from "../../components/SchemaPicker";
 import { effectiveAttributes, oneVendorField } from "../../lib/schemaAttributes";
 
+import { DISPLAY_NAME } from "../../lib/assetPresentation";
+
 export function AssetForm() {
   const { uid } = useParams<{ uid: string }>();
   const isEditing = !!uid;
@@ -322,6 +324,15 @@ export function AssetForm() {
             required
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
           />
+        </div>
+
+        <div>
+          <label htmlFor="asset-display-name" className="block text-sm font-medium text-slate-700">Local alias (optional)</label>
+          <input id="asset-display-name" maxLength={160} value={typeof attributes[DISPLAY_NAME] === "string" ? attributes[DISPLAY_NAME] as string : ""}
+            onChange={(e) => setAttributes((prev) => ({ ...prev, [DISPLAY_NAME]: e.target.value }))}
+            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+            placeholder="Technical name or a recognizable equipment name" />
+          <p className="mt-1 text-xs text-slate-500">The original name is shown in the browser, as supplied by Jira. This alias remains searchable and is used as a fallback only when the name is empty. Jira re-imports retain it.</p>
         </div>
 
         <div>

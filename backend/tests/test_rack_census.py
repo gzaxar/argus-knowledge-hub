@@ -7,6 +7,7 @@ import uuid
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
 from fastapi.testclient import TestClient
 
 from app.bundle import core
@@ -213,3 +214,23 @@ def test_without_a_vision_model_nothing_is_proposed_and_everything_is_typed(site
     assert client.delete(f"/v1/rack-census/{uid}", headers=w["h"]).json()["state"] == "abandoned"
     assert client.post(f"/v1/rack-census/{uid}/photos", headers=w["h"], data={"role": "device"},
                        files={"file": ("p.jpg", PHOTO, "image/jpeg")}).status_code == 422
+
+
+def test_a_surveyed_rack_is_of_its_workspace_s_own_rack_type_not_the_catalogue_s(site):
+    """A global Rack type (the product catalogue's) does not win over the workspace's own."""
+    from app.services import rack_census
+    w = site
+    db = SessionLocal()
+    cat = f"cat-{w['t']}"
+    db.add(Workspace(id=cat, name=cat))
+    db.flush()
+    db.add(Schema(uid=f"{cat}:argus-object:rack", workspace_id=cat, name="Rack", applies_to="objects", is_global=True))
+    db.flush()
+    own = db.scalar(select(Schema).where(Schema.workspace_id == w["ws"], Schema.name == "Rack"))
+    if own is None:
+        own = Schema(uid=f"{w['ws']}:argus-object:rack", workspace_id=w["ws"], name="Rack", applies_to="objects")
+        db.add(own)
+        db.flush()
+    assert rack_census.rack_type_of(db, w["ws"]).uid == own.uid
+    db.rollback()
+    db.close()

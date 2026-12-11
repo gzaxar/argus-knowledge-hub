@@ -42,6 +42,8 @@ import os
 import re
 import shutil
 import subprocess
+import threading
+import uuid
 from pathlib import Path
 from typing import Any, Optional
 
@@ -391,17 +393,30 @@ class _Dumper(yaml.SafeDumper):
         return True
 
 
+_BUILDING = threading.Lock()
+
+
 def materialize(lock: Optional[Path] = None, cache: Optional[Path] = None, sources: Optional[list[dict]] = None
                 ) -> Path:
     """The collections of every pinned source, as files in one folder (made once per set of pins). `sources`:
-    read these instead of the lock's (a release being checked before it is pinned)."""
+    read these instead of the lock's (a release being checked before it is pinned). One build at a time in a
+    process: two requests at once (a search and another search, on a fresh pod) wait for the one tree, instead of
+    each emptying the folder the other is writing."""
     cache = cache or cache_dir()
     if sources is None:
         sources = effective(lock or lock_path())
     out = cache / f"tree-{_lock_key(sources)}"
     if (out / ".complete").exists():
         return out
-    work = cache / f".building-{_lock_key(sources)}-{os.getpid()}"
+    with _BUILDING:
+        if (out / ".complete").exists():
+            return out
+        return _build(sources, cache, out)
+
+
+def _build(sources: list[dict], cache: Path, out: Path) -> Path:
+    # Its own folder, whatever else builds: another process (or a worker) never writes into it.
+    work = cache / f".building-{_lock_key(sources)}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     try:
@@ -472,6 +487,9 @@ def materialize(lock: Optional[Path] = None, cache: Optional[Path] = None, sourc
                     shard = d / "models" / f"{vid}.yaml"
                     if shard.is_file():                  # a vendor two folders name (an alias)
                         items = (yaml.load(shard.read_text(), Loader=_LOADER) or {}).get("models", []) + items
+                    # Once each: a model the shard already holds is not written twice (the catalogue listed every
+                    # model twice when two builds wrote the same folder).
+                    items = list({e["id"]: e for e in items}.values())
                     shard.write_text(yaml.dump({"models": sorted(items, key=lambda e: e["id"])},
                                                Dumper=_Dumper, sort_keys=False, allow_unicode=True))
                     shards.add(f"models/{vid}.yaml")
@@ -492,6 +510,9 @@ def materialize(lock: Optional[Path] = None, cache: Optional[Path] = None, sourc
                 (d / "vendors.yaml").write_text(yaml.dump({"vendors": sorted(made, key=lambda v: v["id"])},
                                                           Dumper=_Dumper, sort_keys=False, allow_unicode=True))
         (work / ".complete").write_text(yaml.safe_dump(sources))
+        if (out / ".complete").exists():         # another process finished first: its tree stands
+            shutil.rmtree(work, ignore_errors=True)
+            return out
         shutil.rmtree(out, ignore_errors=True)
         work.rename(out)
     except Exception:

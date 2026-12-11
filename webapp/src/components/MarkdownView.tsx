@@ -6,6 +6,7 @@ import { headingAnchors } from "../lib/markdownHeadingAnchors";
 import { confluencePanelStyle } from "../lib/confluencePanelPresentation";
 import { confluencePageLayoutStyle } from "../lib/confluencePageLayout";
 import "../lib/confluencePageLayout.css";
+import "../lib/confluenceTasksExpand.css";
 import { confluenceRichStyle, fitConfluenceRichTables, richCellSpan, richTableClass } from "../lib/confluenceRichTables";
 import { Link } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
@@ -31,7 +32,7 @@ const SOURCE_IMAGE_URL = /^\/v1\/intake\/source-images\/([0-9a-f]{32})$/;
 // inline event handlers, iframes), on top of what Markdown itself produces.
 const sanitizeSchema = {
   ...defaultSchema,
-  tagNames: [...(defaultSchema.tagNames ?? []), "colgroup", "col", "mark", "tfoot", "u", "s"],
+  tagNames: [...(defaultSchema.tagNames ?? []), "colgroup", "col", "mark", "tfoot", "u", "s", "details", "summary"],
   attributes: {
     ...defaultSchema.attributes,
     "*": [...(defaultSchema.attributes?.["*"] ?? []), "className"],
@@ -236,7 +237,7 @@ export function MarkdownView({
           },
           input: ({ checked, type }) =>
             type === "checkbox" ? (
-              <input type="checkbox" checked={!!checked} readOnly className="mr-1 align-middle" />
+              <input type="checkbox" checked={!!checked} readOnly disabled aria-label={checked ? "Completed task" : "Incomplete task"} className="mr-1 align-middle" />
             ) : null,
         }}
       >

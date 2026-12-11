@@ -168,3 +168,15 @@ def test_racks_travel_in_a_workspace_bundle(world, tmp_path):
         assert all(db.get(Asset, uid).workspace_id == copy for uid in racks_copy)
     finally:
         db.close()
+
+
+def test_a_record_about_equipment_is_not_offered_to_mount(world):
+    """Searching what to mount finds the server, not the address record registered for it (or a certificate)."""
+    w = world
+    db = SessionLocal()
+    db.add(Asset(uid=f"addr-{w['ws']}", workspace_id=w["ws"], schema_uid=engine.ensure_type(db, w["ws"], "Address Record").uid,
+                 key=f"AR-{w['ws']}", name="Server one · 10.0.0.1", type="Address Record", attributes={}))
+    db.commit()
+    db.close()
+    found = client.get("/v1/racks/candidates", headers=w["headers"], params={"q": "Server one"}).json()
+    assert [f["uid"] for f in found] == [w["server"]]

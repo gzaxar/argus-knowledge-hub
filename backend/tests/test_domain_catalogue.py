@@ -373,7 +373,7 @@ def test_an_importer_declares_what_it_needs_and_a_package_only_names_importers_t
     for p in available().values():
         for i in p.section("imports") or []:
             assert i["importer"] in IMPORTERS
-    assert IMPORTERS["glpi"]["requires"] == ["it-catalogue", "records", "tickets", "documents"]
+    assert IMPORTERS["glpi"]["requires"] == ["it-catalogue", "records", "tickets", "documents", "glpi-provenance"]
     from app.services import epik8s_import, pbs_import
     assert epik8s_import.REQUIRES == ("accelerator-catalogue",) and pbs_import.REQUIRES == ("accelerator-catalogue",)
 

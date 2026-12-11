@@ -425,3 +425,14 @@ not turn the upload into a direct Jira import or establish a saved Jira synchron
 See **Importing a spreadsheet** for preparing and checking the file, and **My account, API tokens and
 the mobile app** for ARGUS token scopes, workspace selection and authentication errors.
 <!-- source-and-argus-auth-v1:end -->
+## Import only selected Jira object types
+
+In a Jira objects configuration, **Object types to import** accepts exact source type names separated by
+commas or lines, for example `Camera` or `Camera, Chiller`. Use `#123` for an exact object type ID where a
+name is ambiguous. A blank field preserves the full-schema import. A filtered run imports objects only
+from the selected concrete types; it does not automatically include descendants or fetch referenced
+objects in other types. It retains the schema's type definitions so the catalogue hierarchy and attribute
+definitions remain available. Relations can resolve to existing visible objects; absent reference targets
+are not invented. Unknown, ambiguous or abstract types stop the run before any source objects are written.
+The selection is saved and used again for manual or scheduled runs. The frontend checks backend support
+before saving a filtered configuration: both must be updated, or the filtered import is blocked.

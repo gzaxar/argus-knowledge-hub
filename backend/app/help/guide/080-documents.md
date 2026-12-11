@@ -120,6 +120,27 @@ recording or a photo of a page — or take its text from photos with **Text from
 (if you ask) or the photos are attached to it; **Tidy with AI** writes rough text up (see *Guided and AI-assisted
 entry*).
 
+## Link an existing document to equipment
+
+The document title identifies the document; it does not have to match the Jira name of a device.
+Use **Link assets** on an owned document to select one or several existing objects in the current
+workspace. A procedure shared by several devices can keep one document identity and have a direct
+association to each applicable object. This does not create another copy or change the document body,
+revision state or attachments.
+
+From **Assets → Details → Documents**, **Link existing document** provides the other starting point.
+After linking, refresh either page to see changes made by another session or an external API script.
+Use the document's **Links** list to remove a direct association if its scope was wrong. Existing
+permissions still apply: shared documents are changed by an editor in their owning workspace.
+
+Check the technical scope before linking a general manual or a device-specific exception. Explicit
+links use record UIDs, so a later name change does not break the association. Installing a new browser
+view or importing a document does not establish those associations automatically.
+
+For separate local and cloud installations, choose the assets and documents in the target database;
+do not reuse UIDs from another installation. Internal links inside imported Markdown are a separate
+concern and may also need to be resolved to documents in that installation.
+
 ## Import from Confluence
 
 Use **Workspace → Administration → Imports → New → Confluence** for native Confluence imports, including

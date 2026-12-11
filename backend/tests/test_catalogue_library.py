@@ -228,3 +228,21 @@ def test_linking_is_for_the_catalogues_maintainers(w, monkeypatch):
     finally:
         w["db"].delete(w["db"].get(User, plain.id))
         w["db"].commit()
+
+
+def test_finding_a_vendor_never_reads_the_model_shards(tmp_path, monkeypatch):
+    """A NetBox library keeps its models in models/<vendor>.yaml — megabytes of YAML — and its vendors apart: a
+    vendor is found without reading a single shard (adding one model took most of a minute)."""
+    d = tmp_path / "it-devices"
+    (d / "models").mkdir(parents=True)
+    (d / "models" / "cisco.yaml").write_text(yaml.safe_dump({"models": [{"id": "cisco/c9200-24t", "vendor": "cisco"}]}))
+    (d / "vendors.yaml").write_text(yaml.safe_dump({"vendors": [{"id": "cisco", "name": "Cisco"}]}))
+    (d / "collection.yaml").write_text(yaml.safe_dump({"id": "it-devices", "contents": ["models/cisco.yaml", "vendors.yaml"]}))
+    lib = library.Index(tmp_path, [], {"it-devices": {"path": d}})
+    read: list[str] = []
+    real = library._read
+    monkeypatch.setattr(library, "_read", lambda p: (read.append(p.name), real(p))[1])
+    assert library._entry(lib, "it-devices", "vendor", "cisco").data["name"] == "Cisco"
+    assert library._entry(lib, "it-devices", "vendor", "dell") is None
+    assert "cisco.yaml" not in read
+    assert library._entry(lib, "it-devices", "model", "cisco/c9200-24t") is not None      # models are still found

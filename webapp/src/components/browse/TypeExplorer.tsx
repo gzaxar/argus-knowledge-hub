@@ -264,8 +264,11 @@ export function TypeExplorer({ appliesTo, counts, total, selected, onSelect, tit
         <h2 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{title ?? words.title}</h2>
         <span className="flex items-center gap-2 text-xs">
           <Link to="/catalogue/types" className="text-slate-500 hover:text-slate-900 hover:underline">Catalogue</Link>
-          <Link to={words.newType} className="rounded px-1 font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-                aria-label={`New ${words.title.toLowerCase().replace(/s$/, "")}`} title="New type">+</Link>
+          {/* With a type chosen, the new type goes under it (and shows what it inherits from it). */}
+          <Link to={selected ? `${words.newType}${words.newType.includes("?") ? "&" : "?"}parent=${encodeURIComponent(selected)}` : words.newType}
+                className="rounded px-1 font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                aria-label={`New ${words.title.toLowerCase().replace(/s$/, "")}`}
+                title={selectedName ? `New type under ${selectedName}` : "New type"}>+</Link>
         </span>
       </div>
       <label htmlFor={searchId} className="sr-only">{words.search}</label>

@@ -271,3 +271,21 @@ def test_the_netbox_library_is_one_file_per_vendor_and_read_in_part(tmp_path):
     assert some.partial and not full.partial and some.checksum == full.checksum
     assert [m.id for m in some.models] == ["moxa/nport-5450"]
     assert problems(root) == []
+
+
+def test_two_requests_at_once_on_a_fresh_cache_get_one_tree(tmp_path):
+    """A fresh pod: a search and another search at once both find no tree. Each used to empty the folder the other
+    was writing (one build folder per process), and one failed (FileNotFoundError, a 500 on the catalogue search).
+    They now wait for the one build."""
+    from concurrent.futures import ThreadPoolExecutor
+    a, n = repo_with(tmp_path / "argus", argus_files()), netbox(tmp_path)
+    lk = lock(tmp_path, a, n)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        roots = list(pool.map(lambda _: materialize(lk, cache=tmp_path / "cache"), range(4)))
+    assert len(set(roots)) == 1 and (roots[0] / ".complete").is_file()
+    assert problems(roots[0]) == []
+    assert not [p for p in (tmp_path / "cache").iterdir() if p.name.startswith(".building-")]   # nothing left over
+    from app.catalogue.library import index
+    ids = [i.catalogue_id for i in index(roots[0]).items if i.collection == "it-devices"]
+    assert sorted(ids) == ["cisco/c9200-24t", "moxa/nport-5450"]                                    # each once
+

@@ -1,9 +1,9 @@
 """The record families of an archive: an allow-list.
 
 Every family names its table, its group, its key, whether it is authoritative, and how its rows
-are chosen for a scope. A table with no family here never leaves ARGUS — API tokens, devices and
-their push tokens, idempotency keys, upload sessions, model-provider and import configurations,
-application settings, search indexes, notifications, queues.
+are chosen for a scope. A table with no family here never leaves ARGUS: `NOT_EXPORTED` says why, for each
+one (API tokens, devices, idempotency keys, upload sessions, model-provider and import configurations,
+application settings, notifications, queues…); a test holds every table to one or the other.
 
 Groups, in load order:
 
@@ -13,7 +13,9 @@ Groups, in load order:
   governance  authority policies and rulesets
   records     domain records and their own histories: Positions, Equipment, Installations,
               Product Models, Locations (all assets), asserted relations, tickets, comments,
-              watchers, links, documents, revisions, attachments, workflows, migration domains
+              watchers, links, documents, revisions, attachments, workflows, migration domains;
+              floors, floor plans, indoor placements, rack mountings and map features; document
+              folders, templates and generations; activities; access reviews, golden incidents
   ledger      the append-only audit: streams, source revisions, claims, claim events, revision
               events, decisions, status, identity, record and conflict events, migration map,
               reconciliation reports
@@ -27,6 +29,7 @@ instances is (origin, family, source seq), kept in the row map.
 from __future__ import annotations
 
 import base64
+import json
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -35,27 +38,36 @@ from typing import Callable, Optional
 from sqlalchemy import Date, DateTime, and_, or_, select
 from sqlalchemy.orm import Session
 
+from app.models.access_review import AccessReview
+from app.models.activity import Activity, ActivitySeries, ActivityWorkspace
+from app.models.ai_suggestion import AISuggestion
 from app.models.asset import Asset, Relation
 from app.models.asset_subresources import AssetComment, AssetHistory, AssetLabel, AssetTicket
 from app.models.attachment import Attachment
 from app.models.document import Document, DocumentRelation, DocumentRevision
+from app.models.document_navigation import DocumentFolder, DocumentPlacement
+from app.models.document_template import DocumentGeneration, DocumentTemplate, DocumentTemplateVersion
 from app.models.icon import Icon
+from app.models.indoor import FloorPlan, IndoorPlacement, PlaceLevel
 from app.models.issue import Issue, IssueComment, IssueHistory, IssueLink
 from app.models.ledger import (Claim, ClaimEvent, Conflict, ConflictEvent, Decision, FactState, IdentityBinding,
                                IdentityEvent, LedgerDomain, LedgerPolicy, LedgerRuleset, LedgerStream, MigrationMap,
                                RecordEvent, ReconciliationReport, RevisionEvent, SourceRevision, StatusEvent,
                                StreamHead, TicketLink)
 from app.models.beam_model import BeamAssetBinding, BeamModelDocument, BeamModelValue
-from app.models.equipment_class import EquipmentClass, EquipmentClassReview
+from app.models.equipment_class import EquipmentClass, EquipmentClassRequest, EquipmentClassReview
 from app.models.global_value import GlobalValue
+from app.models.legacy_migration import GoldenIncident
 from app.models.group import Group, GroupMember, GroupAdministrator
 from app.models.membership import Membership
 from app.models.role import Role, RoleBinding, SiteGroupRoleBinding
 from app.models.schema import Schema
 from app.models.service_portal import ServiceOffering, ServiceRequestType, SiteServiceSettings, SupportRequest
+from app.models.spatial import SpatialFeature
 from app.models.package import WorkspacePackage
+from app.models.rack import RackMounting
 from app.models.user import User
-from app.models.workflow import TicketWatcher, Workflow
+from app.models.workflow import RecordWatcher, TicketEscalation, TicketWatcher, Workflow
 from app.models.workspace import Workspace, SiteAdministrator
 
 # Columns that describe this instance, not the history: never exported, set locally on import.
@@ -125,6 +137,21 @@ class Family:
 
     def key_of(self, row: dict) -> str:
         return "|".join(str(row.get(k)) for k in self.key)
+
+
+def value_of(fam: "Family", obj, column: str):
+    """A row's column as the archive holds it: a geometry as a GeoJSON object (the model reads it as text)."""
+    v = getattr(obj, _attr_of(fam.model, column))
+    if isinstance(v, str) and type(fam.model.__table__.columns[column].type).__name__ == "Geometry":
+        return json.loads(v)
+    return to_json(v)
+
+
+def _attr_of(model, column: str) -> str:
+    for prop in model.__mapper__.column_attrs:
+        if prop.columns[0].name == column:
+            return prop.key
+    return column
 
 
 def to_json(value):
@@ -225,6 +252,13 @@ def _users(db, sc):
     for col in ("authored_by", "approved_by"):
         ids |= {u for u in db.scalars(select(getattr(DocumentRevision, col)).where(
             DocumentRevision.document_uid.in_(sc.documents()))) if u}
+    for model in (Activity, ActivitySeries):
+        for col in ("owner_user_id", "assignee_user_id"):
+            ids |= {u for u in db.scalars(select(getattr(model, col)).where(
+                model.workspace_id.in_(sc.workspaces))) if u}
+    ids |= {u for u in db.scalars(select(DocumentTemplate.owner_user_id).where(
+        DocumentTemplate.workspace_id.in_(sc.workspaces))) if u}
+    ids |= set(db.scalars(_watchers(db, sc).with_only_columns(RecordWatcher.user_id)))
     return select(User).where(User.id.in_(ids)).order_by(User.id)
 
 
@@ -240,6 +274,75 @@ def _groups(db, sc):
 def _roles(db, sc):
     return select(Role).where(Role.id.in_(select(RoleBinding.role_id).where(
         RoleBinding.workspace_id.in_(sc.workspaces)))).order_by(Role.id)
+
+
+def _levels(sc):
+    return select(PlaceLevel.uid).where(PlaceLevel.workspace_id.in_(sc.workspaces))
+
+
+def _plans(sc):
+    return select(FloorPlan.uid).where(FloorPlan.workspace_id.in_(sc.workspaces))
+
+
+def _floor_plans(db, sc):
+    """The scope's floor plans; one on a floor of another workspace's place is that workspace's to carry."""
+    return select(FloorPlan).where(FloorPlan.workspace_id.in_(sc.workspaces),
+                                   or_(FloorPlan.level_uid.is_(None), FloorPlan.level_uid.in_(_levels(sc)))
+                                   ).order_by(FloorPlan.uid)
+
+
+def _indoor_placements(db, sc):
+    """Where the scope's records are indoors. A placement on a floor or a plan of a workspace the scope does not
+    carry (a facility's device on its site's plan) stays out: the archive would name a plan it does not hold."""
+    return select(IndoorPlacement).where(
+        IndoorPlacement.workspace_id.in_(sc.workspaces),
+        or_(IndoorPlacement.level_uid.is_(None), IndoorPlacement.level_uid.in_(_levels(sc))),
+        or_(IndoorPlacement.plan_uid.is_(None), IndoorPlacement.plan_uid.in_(_plans(sc)))).order_by(IndoorPlacement.uid)
+
+
+def _folders(sc):
+    return select(DocumentFolder.uid).where(DocumentFolder.workspace_id.in_(sc.workspaces))
+
+
+def _document_placements(db, sc):
+    """Where the scope's documents are filed: in one of its folders, under one of its documents, or at the top."""
+    return select(DocumentPlacement).where(
+        DocumentPlacement.document_uid.in_(sc.documents()),
+        or_(DocumentPlacement.folder_uid.is_(None), DocumentPlacement.folder_uid.in_(_folders(sc))),
+        or_(DocumentPlacement.parent_document_uid.is_(None),
+            DocumentPlacement.parent_document_uid.in_(sc.documents()))).order_by(DocumentPlacement.document_uid)
+
+
+def _generations(sc):
+    return select(DocumentGeneration).where(DocumentGeneration.workspace_id.in_(sc.workspaces),
+                                            DocumentGeneration.document_uid.in_(sc.documents()))
+
+
+def _template_versions(db, sc):
+    """The versions of the scope's own templates, and the official templates' texts its documents were made from
+    (an official text has the same uid on every installation: template_store.official_uid)."""
+    own = select(DocumentTemplate.uid).where(DocumentTemplate.workspace_id.in_(sc.workspaces))
+    used = _generations(sc).with_only_columns(DocumentGeneration.template_version_uid)
+    return select(DocumentTemplateVersion).where(or_(DocumentTemplateVersion.template_uid.in_(own),
+                                                     DocumentTemplateVersion.uid.in_(used))
+                                                 ).order_by(DocumentTemplateVersion.uid)
+
+
+def _activity_workspaces(db, sc):
+    """Which of the scope's workspaces see each of its activities and series."""
+    acts = select(Activity.uid).where(Activity.workspace_id.in_(sc.workspaces))
+    series = select(ActivitySeries.uid).where(ActivitySeries.workspace_id.in_(sc.workspaces))
+    return select(ActivityWorkspace).where(
+        ActivityWorkspace.workspace_id.in_(sc.workspaces),
+        or_(ActivityWorkspace.activity_uid.in_(acts), ActivityWorkspace.series_uid.in_(series))
+    ).order_by(ActivityWorkspace.id)
+
+
+def _watchers(db, sc):
+    """Who follows the scope's records and documents (a ticket's watchers are ticket_watchers)."""
+    return select(RecordWatcher).where(or_(RecordWatcher.subject_uid.in_(sc.assets()),
+                                           RecordWatcher.subject_uid.in_(sc.documents()))
+                                       ).order_by(RecordWatcher.id)
 
 
 def _domains_reports(db, sc):
@@ -352,6 +455,54 @@ FAMILIES: list[Family] = [
            blobs={"storage_path": "file"}, exclude=("backend_id", "backend_url"),
            subjects=("asset_uid", "issue_uid")),
     Family("migration_domains", "records", LedgerDomain, ("id",), _ws(LedgerDomain, (LedgerDomain.id,))),
+    # Indoors: a place's floors and floor plans (the drawing and its source file), where each
+    # record is on them, what is mounted where in a rack, and the map features of records and places.
+    Family("place_levels", "records", PlaceLevel, ("uid",), _ws(PlaceLevel, (PlaceLevel.uid,)), subjects=("place_uid",)),
+    Family("floor_plans", "records", FloorPlan, ("uid",), _floor_plans,
+           blobs={"storage_path": "file", "source_path": "file"}, subjects=("place_uid",)),
+    Family("indoor_placements", "records", IndoorPlacement, ("uid",), _indoor_placements,
+           subjects=("asset_uid", "place_uid")),
+    Family("rack_mountings", "records", RackMounting, ("uid",), _ws(RackMounting, (RackMounting.uid,)),
+           subjects=("rack_uid", "asset_uid")),
+    # The phone reading a feature was accepted from is that installation's own (location_observations).
+    Family("spatial_features", "records", SpatialFeature, ("uid",), _ws(SpatialFeature, (SpatialFeature.uid,)),
+           exclude=("observation_id",), subjects=("subject_uid",)),
+    # Documents: their folders and where each is filed, the templates written here with their versions, and
+    # which template and source each generated document came from.
+    Family("document_folders", "records", DocumentFolder, ("uid",), _ws(DocumentFolder, (DocumentFolder.uid,)),
+           deferred=("parent_uid", "parent_document_uid")),
+    Family("document_navigation_placements", "records", DocumentPlacement, ("document_uid",), _document_placements,
+           subjects=("document_uid",)),
+    Family("document_templates", "records", DocumentTemplate, ("uid",),
+           _ws(DocumentTemplate, (DocumentTemplate.uid,))),
+    Family("document_template_versions", "records", DocumentTemplateVersion, ("uid",), _template_versions),
+    Family("document_generations", "records", DocumentGeneration, ("uid",),
+           lambda db, sc: _generations(sc).order_by(DocumentGeneration.uid), subjects=("document_uid",)),
+    # Activities: recurring series, their occurrences and one-off activities, and the
+    # workspaces each is shared with.
+    Family("activity_series", "records", ActivitySeries, ("uid",), _ws(ActivitySeries, (ActivitySeries.uid,)),
+           subjects=("asset_uid", "ticket_uid")),
+    Family("activities", "records", Activity, ("uid",), _ws(Activity, (Activity.uid,)),
+           subjects=("asset_uid", "ticket_uid")),
+    Family("activity_workspaces", "records", ActivityWorkspace, ("workspace_id", "activity_uid", "series_uid"),
+           _activity_workspaces, exclude=("id",), replace_set=True),
+    # When a ticket was escalated, and who follows a record or a document.
+    Family("ticket_escalations", "records", TicketEscalation, ("issue_uid", "state", "entered_at"),
+           _by(TicketEscalation, "issue_uid", Scope.issues, (TicketEscalation.id,)), exclude=("id",),
+           subjects=("issue_uid",)),
+    Family("record_watchers", "records", RecordWatcher, ("subject", "subject_uid", "user_id"), _watchers,
+           exclude=("id",), subjects=("subject_uid",), replace_set=True),
+    # Signed access reviews, the incidents a root-cause search is measured on, the AI's suggestions waiting for
+    # (or given) a decision, and requests for an equipment class to grow an attribute.
+    Family("access_reviews", "records", AccessReview, ("id",), _ws(AccessReview, (AccessReview.id,))),
+    Family("golden_incidents", "records", GoldenIncident, ("id",), _ws(GoldenIncident, (GoldenIncident.id,)),
+           subjects=("ticket_uid",)),
+    Family("ai_suggestions", "records", AISuggestion, ("workspace_id", "target_type", "target_uid", "field",
+                                                       "created_at"),
+           _ws(AISuggestion, (AISuggestion.id,)), exclude=("id",), subjects=("target_uid",)),
+    Family("equipment_class_requests", "records", EquipmentClassRequest,
+           ("workspace_id", "class_name", "attribute", "created_at"),
+           _ws(EquipmentClassRequest, (EquipmentClassRequest.id,)), exclude=("id",)),
     # The beam model (docs/beam-model.md): its documents (layout, definitions, datasets), the values along its
     # paths, and its components' bindings to assets. The beam elements themselves are assets, loaded before.
     Family("beam_model_documents", "records", BeamModelDocument, ("workspace_id", "model_id", "revision"),
@@ -421,3 +572,40 @@ FAMILIES: list[Family] = [
 
 BY_NAME = {f.name: f for f in FAMILIES}
 GROUP_ORDER = ("catalogue", "identity", "access", "governance", "records", "ledger", "projection")
+
+# Every table with no family, and why it does not leave the installation (tests/test_portability_coverage.py).
+_RUNTIME = "secret or runtime state of this installation"
+_OWN = "this installation's own history of running something; its results are the records themselves"
+_ARCHIVE = "the portable archives' own bookkeeping on this installation"
+NOT_EXPORTED: dict[str, str] = {
+    **{t: _RUNTIME for t in ("api_tokens", "app_settings", "devices", "idempotency_records", "notification_preferences",
+                             "notifications", "quota_ai_usage", "uploads", "usage_llm", "usage_presence",
+                             "usage_requests", "usage_storage")},
+    **{t: _ARCHIVE for t in ("portability_chain", "portability_download_tokens", "portability_events",
+                             "portability_exports", "portability_follows", "portability_imports", "portability_jobs",
+                             "portability_origin_records", "portability_repositories", "portability_row_map",
+                             "portability_schedules", "portability_signing_keys", "portability_stores",
+                             "portability_tags_seen", "portability_trusted_keys")},
+    **{t: _OWN for t in ("import_jobs", "transfer_jobs", "catalogue_mapping_items", "catalogue_mappings",
+                         "legacy_migration_items", "legacy_migration_plans", "type_migration_items",
+                         "type_migrations", "ledger_job_runs", "ledger_derive_requests")},
+    **{t: "assistant conversations and their feedback are personal, and stay where they were held"
+       for t in ("ask_actions", "ask_conversations", "ask_feedback", "ask_messages")},
+    **{t: "evaluations and runs of this installation's AI models and their settings: evaluate them again where "
+          "the archive is imported" for t in ("ask_eval_runs", "ask_eval_settings", "intake_outcomes",
+                                              "intake_profiles", "intake_runs")},
+    **{t: "which catalogue release this installation installed and reads, and what it proposed to the catalogue: "
+          "the target keeps its own" for t in ("catalogue_entries", "catalogue_installations", "catalogue_pins",
+                                               "catalogue_proposals", "package_installations", "package_snapshots")},
+    "access_events": "the record of changes to access is this installation's own, kept where they were made",
+    "ledger_audit_digests": "this installation's digests of its own ledger; the archive is signed instead",
+    "ledger_bulk_changes": "a bulk change's request on this installation; what it changed travels as ledger events",
+    "llm_configs": "the AI endpoint and its key are this installation's own",
+    "import_configs": "saved imports hold credentials and schedules of this installation",
+    "import_snapshots": "what an importer here last read at its source, compared on its next run here",
+    "notification_subscriptions": "the notices each person chose to receive on this installation",
+    "location_observations": "a phone's raw readings, waiting for review where they were taken; an accepted one "
+                             "travels as the spatial feature it became",
+    "review_escalations": "this installation's reminders about its review queues: its own timers",
+    "rack_censuses": "a rack survey in progress on a phone; what it applied travels as records and mountings",
+}

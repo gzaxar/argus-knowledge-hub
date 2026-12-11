@@ -94,3 +94,5 @@ jobs:
       - run: npm ci
       # Type-checks and builds, as the image does.
       - run: npm run build
+      # The page tests (vitest): without them a change that breaks a page's behaviour passed CI.
+      - run: npm test

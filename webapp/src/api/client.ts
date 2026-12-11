@@ -9,7 +9,7 @@ import type {
   ExportView,
   ImportView,
   OriginChainCheck,
-  PortabilityConfig, PortabilityJob, PortabilitySchedule, PortabilitySetup, SetupRepository,
+  PortabilityConfig, PortabilityFollow, PortabilityJob, PortabilitySchedule, PortabilitySetup, SetupRepository,
   ProvenanceView,
   ReconciliationReport,
 } from "./portabilityTypes";
@@ -201,11 +201,36 @@ import type {
   FollowState,
 } from "./ledgerTypes";
 
+/** What a refused request says to a person: the API's own message (`detail`, or its `error`/`message`), a
+ *  validation's fields and reasons, else the status — never the JSON body itself. */
+export function readableError(status: number, body: unknown): string {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail)) {
+    const parts = detail.map((d) => {
+      const x = d as { loc?: unknown[]; msg?: string };
+      const field = Array.isArray(x.loc) ? x.loc.filter((l) => l !== "body").join(".") : "";
+      return x.msg ? (field ? `${field}: ${x.msg}` : x.msg) : null;
+    }).filter(Boolean);
+    if (parts.length) return parts.join("; ");
+  }
+  if (detail && typeof detail === "object") {
+    const o = detail as { error?: unknown; message?: unknown };
+    if (typeof o.error === "string" && o.error) return o.error;
+    if (typeof o.message === "string" && o.message) return o.message;
+  }
+  if (status === 401) return "You are not signed in any more: sign in again.";
+  if (status === 403) return "You are not allowed to do this here.";
+  if (status === 404) return "Not found: it may have been removed.";
+  if (status >= 500) return `The server failed (${status}): try again in a moment.`;
+  return `The request was refused (${status}).`;
+}
+
 export class ApiError extends Error {
   status: number;
   body: unknown;
   constructor(status: number, body: unknown) {
-    super(`API error ${status}: ${JSON.stringify(body)}`);
+    super(readableError(status, body));
     this.status = status;
     this.body = body;
   }
@@ -1848,6 +1873,15 @@ export const portabilityApi = {
     request<void>(`${P}/schedules/${encodeURIComponent(id)}`, { method: "DELETE" }),
   runSchedule: (id: string) =>
     request<{ job: PortabilityJob }>(`${P}/schedules/${encodeURIComponent(id)}/run`, { method: "POST" }),
+  follows: () => request<PortabilityFollow[]>(`${P}/follows`),
+  createFollow: (body: { import_id: string; every_minutes: number }) =>
+    request<PortabilityFollow>(`${P}/follows`, { method: "POST", body: json(body) }),
+  changeFollow: (id: string, body: { enabled?: boolean; every_minutes?: number }) =>
+    request<PortabilityFollow>(`${P}/follows/${encodeURIComponent(id)}`, { method: "PUT", body: json(body) }),
+  removeFollow: (id: string) =>
+    request<void>(`${P}/follows/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  runFollow: (id: string) =>
+    request<{ job: PortabilityJob }>(`${P}/follows/${encodeURIComponent(id)}/run`, { method: "POST" }),
   setup: () => request<PortabilitySetup>(`${P}/setup`),
   addRepository: (body: { name: string; url: string; provider?: string | null; token?: string | null }) =>
     request<SetupRepository>(`${P}/setup/repositories`, { method: "POST", body: json({ ...body, confirm: true }) }),
@@ -2487,6 +2521,8 @@ export interface AssetLocationView {
     via: { uid: string; key: string; name: string; type: string } | null;
     outline: GeoGeometry | null;
   } | null;
+  /** The outline of the nearest place it is in that has one (its building), drawn around it on the map. */
+  around?: GeoGeometry | null;
   history: PlacedFeature[];
   observations: LocationObservation[];
 }
@@ -2642,7 +2678,7 @@ export const indoorApi = {
   mapPlans: (bbox: [number, number, number, number]) =>
     request<FloorPlanView[]>(`/v1/map/plans?bbox=${bbox.map((n) => n.toFixed(6)).join(",")}`),
   /** Records whose key, name, label, serial… contains this (to choose the place something is in). */
-  searchRecords: (q: string) => request<Asset[]>(`/v1/assets?q=${encodeURIComponent(q)}&sort=key&limit=20`),
+  searchRecords: (q: string) => request<Asset[]>(`/v1/assets?q=${encodeURIComponent(q)}&sort=key&limit=20&places=true`),
 };
 
 export const placesApi = {
@@ -2691,6 +2727,8 @@ export interface LocationImport {
 /** The map's background: OpenStreetMap unless the installation names its own tile server. */
 export const MAP_TILES = {
   url: import.meta.env.VITE_MAP_TILES_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  /** The deepest zoom the tile server draws (OpenStreetMap's is 19): closer, its tiles are enlarged, not left grey. */
+  maxNativeZoom: Number(import.meta.env.VITE_MAP_TILES_MAX_ZOOM) || 19,
   attribution: import.meta.env.VITE_MAP_TILES_ATTRIBUTION ||
     '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
 };
@@ -3543,6 +3581,8 @@ export interface RackElevationView {
   plan?: { uid: string; name: string } | null;
   /** Units said to be in the rack that have no position in it yet. */
   unplaced?: RackCandidate[];
+  /** Units mounted here whose Located in does not say this rack. */
+  not_located?: string[];
 }
 export interface RackOp {
   op: "place" | "shelf" | "reserve" | "update" | "remove";
@@ -3580,6 +3620,9 @@ export const racksApi = {
   apply: (uid: string, operations: RackOp[]) =>
     request<RackChangeResult>(`/v1/racks/${encodeURIComponent(uid)}/apply`, { method: "POST", body: json({ operations }) }),
   candidates: (q: string) => request<RackCandidate[]>(`/v1/racks/candidates?q=${encodeURIComponent(q)}`),
+  /** Every unit mounted here gets this rack as its Located in. */
+  locate: (uid: string) => request<{ located: number; notes: string[]; elevation: RackElevationView }>(
+    `/v1/racks/${encodeURIComponent(uid)}/locate`, { method: "POST" }),
   /** Where a unit is mounted now; null when it is in no rack. */
   of: (assetUid: string) =>
     request<{ mounting_uid: string; rack: { uid: string; key: string | null; name: string }; kind: string;
@@ -3592,6 +3635,8 @@ export type PlanLayerId = "places" | "beamline" | "racks" | "fixed" | "devices" 
 export interface PlanLayerItem {
   uid: string; key: string | null; name: string; type: string; x: number; y: number; layer: PlanLayerId;
   tickets: number; activities: number;
+  /** How high its floor stands above the plan's ground, in metres (0: the ground floor, or no floor said). */
+  floor_m?: number;
   /** A rack: one point, however many units it holds. */
   rack?: { holds: number; mounted: boolean };
 }
@@ -3648,6 +3693,8 @@ export interface PlanSceneView extends PlanLayersView {
   scale_known: boolean;
   units: PlanSceneUnit[];
   relations: { from: string; to: string; type: string }[];
+  /** On a plan ARGUS drew, its rooms, as walls; `uid` is the room record a room stands for, if any. */
+  drawn_rooms?: (Omit<PlanShape, "uid"> & { uid: string | null })[];
 }
 
 /** A change an assistant proposed through MCP, waiting for a person (docs/mcp-proposals.md). */
@@ -3684,10 +3731,17 @@ export interface CensusItem {
   duplicate_checked?: boolean;
   note?: string | null;
   seen_in?: { photo: string; index: number };
+  in_argus?: CensusRecord;
+}
+export interface CensusRecord { uid: string; key: string | null; name: string }
+export interface CensusMounted {
+  asset_uid: string; key: string | null; name: string; type: string | null; kind: string;
+  start_u: number | null; height_u: number; face: string; on_shelf: boolean;
 }
 export interface CensusSeenUnit {
   kind: string | null; type: string | null; manufacturer: string | null; model: string | null; label: string | null;
   height_u: number | null; gap_above_u: number; start_u: number | null; confidence: number | null; evidence: string | null;
+  in_argus?: CensusRecord | null;
 }
 export interface Census {
   uid: string; state: "open" | "applied" | "abandoned"; created_by: string; updated_at: string;
@@ -3701,6 +3755,7 @@ export interface Census {
     seen?: { photo: string; face: string; units: CensusSeenUnit[]; note?: string | null; taken: number[];
              hint?: string | null; evidence?: string | null };
     record: { uid: string; key: string | null; name: string; units: number } | null;
+    mounted?: CensusMounted[];
   };
   items: CensusItem[];
 }
@@ -3861,3 +3916,13 @@ export const serviceDeskApi = {
     request<AdminService>(`${desk(siteId)}/request-types/${uid}`, { method: "PUT", body: json(input) }),
   myAuthorizations: () => request<AdminService[]>("/v1/admin/sites/service-desk/authorizations"),
 };
+
+/** Prevent a partial import from becoming a full import on an older backend. */
+export async function requireJiraTypeFilter(): Promise<void> {
+  try {
+    const result = await request<{ jira_object_type_names?: boolean }>("/v1/imports/capabilities");
+    if (!result.jira_object_type_names) throw new Error("unsupported");
+  } catch {
+    throw new Error("The connected backend does not confirm Jira object-type filtering. Update the local backend before saving this filtered import.");
+  }
+}

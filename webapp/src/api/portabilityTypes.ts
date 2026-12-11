@@ -159,7 +159,9 @@ export interface ExportAnalysis {
   blobs?: { inspected: number; secrets: { where: string; kind: string }[]; needs_decision: BlobDecision[];
             excluded: { where: string; sha256: string; status: string }[];
             missing: { family: string; key: string; file: string }[]; missing_count?: number; ready: boolean;
-            uninspected?: UninspectedBlob[] };
+            uninspected?: UninspectedBlob[];
+            /** Secrets found in records' text, each with the record it is in and what was decided about it. */
+            row_secrets?: RowSecret[]; row_secrets_pending?: number };
   identity_profile?: string;
   policy?: PortabilityPolicy;
   metrics?: { seconds: number; peak_memory_mb: number; rows: number; artifact_bytes: number };
@@ -172,6 +174,17 @@ export interface Watermark {
   vector: Record<string, number>;
   vector_sha256: string;
   snapshot_time: string;
+}
+
+/** Where a finding is, as a person finds it in ARGUS. */
+export interface FindingRecord { label: string; path: string }
+
+export interface RowSecret {
+  id: string; where: string; kind: string;
+  /** redact: replaced by "[redacted]" in the archive; keep: exported as it is; null: not decided yet. */
+  outcome: "redact" | "keep" | null;
+  options: ("redact" | "keep")[];
+  record: FindingRecord | null;
 }
 
 export interface PortabilityError {
@@ -251,10 +264,12 @@ export interface DryRunReport {
   note?: string;
   workspaces?: { archive: string; local: string; exists: boolean }[];
   families?: Record<string, Record<string, number>>;
-  blocking?: { family: string; key: string; reason: string; resolvable?: boolean; fields?: string[];
+  blocking?: { family: string; key: string; name?: string; reason: string; resolvable?: boolean; fields?: string[];
     local?: Record<string, unknown>; archive?: Record<string, unknown> }[];
   blocking_count?: number;
   catalogue_conflicts?: { family: string; key: string; reason: string }[];
+  /** The archive's documents loaded under another code: theirs is another document's here. */
+  document_codes?: { uid: string; code: string }[];
   identity_candidates?: { archive: string; here: string; identifier: string; value: string }[];
   unresolved_references?: { family: string; key: string; missing: [string, string][] }[];
   unresolved_reference_count?: number;
@@ -346,6 +361,31 @@ export interface ProvenanceView {
   reconciliation_sha256: string | null;
   events: { seq: number; kind: string; from: string | null; to: string | null; actor: string; at: string;
             detail: Record<string, unknown> | null }[];
+}
+
+/** A Git repository's chain of increments, imported here as published (backend app/portability/follows.py). */
+export interface PortabilityFollow {
+  id: string;
+  source_import_id: string;
+  repository: string;
+  tag_prefix: string;
+  origin: string;
+  mode: string;
+  every_minutes: number;
+  enabled: boolean;
+  next_run_at: string | null;
+  running: boolean;
+  last_run_at: string | null;
+  last_outcome: "imported" | "up_to_date" | "waiting" | "failed" | null;
+  last_message: string | null;
+  last_import_id: string | null;
+  last_applied_tag: string | null;
+  failures: number;
+  runs: number;
+  imported: number;
+  created_by: string;
+  updated_by: string | null;
+  created_at: string | null;
 }
 
 /** A published Git export repeated at an interval (backend app/portability/schedules.py). */
