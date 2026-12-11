@@ -54,7 +54,7 @@ def passages(body: str, terms: list[str], limit: int = 1500) -> str:
     """The paragraphs of an article that mention the search terms (the start of it when none does), at most `limit`
     characters: what the model reads of it."""
     paras = [p.strip() for p in re.split(r"\n\s*\n", body or "") if p.strip()]
-    hits = [p for p in paras if any(t in p.lower() for t in terms)] or paras[:3]
+    hits = [p for p in paras if any(re.search(rf"(?<![\wÀ-ÿ]){re.escape(t)}", p.lower()) for t in terms)] or paras[:3]
     out = ""
     for p in hits:
         if out and len(out) + len(p) + 2 > limit:
@@ -75,13 +75,17 @@ def articles(db: Session, user: User, workspace_ids: list[str], text: str, *, wi
                 Document.confidentiality != "riservato",
                 or_(*[Document.title.ilike(f"%{t}%") for t in terms],
                     *[DocumentRevision.body_markdown.ilike(f"%{t}%") for t in terms]))
-         .limit(100))
+         .limit(300))
+    # Whole words only (a word starting with the term): "redd" finds "REDD" and "redd-pretune", not "Embedded".
+    word = {t: re.compile(rf"(?<![\wÀ-ÿ]){re.escape(t)}") for t in terms}
     scored = []
     for doc, rev in db.execute(q):
         title, body = (doc.title or "").lower(), (rev.body_markdown or "").lower()
-        score = sum(3 for t in terms if t in title) + sum(1 for t in terms if t in body)
+        score = sum(3 for t in terms if word[t].search(title)) + sum(1 for t in terms if word[t].search(body))
+        if not score:
+            continue
         excerpt = next((line.strip() for line in (rev.body_markdown or "").splitlines()
-                        if line.strip() and not line.startswith("#") and any(t in line.lower() for t in terms)), "")
+                        if line.strip() and not line.startswith("#") and any(word[t].search(line.lower()) for t in terms)), "")
         a = {"uid": doc.uid, "code": doc.code, "title": doc.title, "excerpt": excerpt[:240],
              "workspace_id": doc.workspace_id}
         if with_body:
@@ -166,8 +170,11 @@ def suggest(db: Session, config, catalogue: dict, text: str, found: Optional[lis
 def assist(db: Session, user: User, site: Workspace, settings: SiteServiceSettings, workspace_id: str,
            text: str, use_ai: bool) -> dict:
     text = (text or "").strip()[:4000]
-    found = articles(db, user, knowledge_workspaces(db, user, site.id, workspace_id), text, with_body=True)
-    out = {"articles": [{k: v for k, v in a.items() if not k.startswith("_")} for a in found], "ai": None}
+    where = knowledge_workspaces(db, user, site.id, workspace_id)
+    found = articles(db, user, where, text, with_body=True)
+    out = {"articles": [{k: v for k, v in a.items() if not k.startswith("_")} for a in found], "ai": None,
+           # Where the articles were looked for: the person's own workspace, then the services' workspaces.
+           "searched": [{"id": w, "name": (db.get(Workspace, w).name if db.get(Workspace, w) else w)} for w in where]}
     config, why_not = ai_available(db, settings, workspace_id)
     out["ai_available"] = config is not None
     out["ai_unavailable_reason"] = why_not

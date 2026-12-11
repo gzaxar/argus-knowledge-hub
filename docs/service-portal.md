@@ -99,7 +99,11 @@ the workflow's first state, the key, the history and the equipment link are the 
 
 When a site turns assistance on, the search box also suggests **articles**: published, non-confidential documents
 that the requester may read, in their own workspace and in the workspaces of the site's published services (an IT
-knowledge base the person can read, for example). A workspace they cannot read is not searched.
+knowledge base the person can read, for example). A workspace they cannot read is not searched. Someone working
+in several of the site's workspaces chooses which they ask from (**Asking from**); the answer names the workspaces
+looked in ("No article found in SPARC, LNF"). A word matches a whole word or the start of one: "REDD" finds the
+REDD logbook, not every page saying "Embedded". When no article answers — a question rather than a request ("what
+is REDD?") — **Ask ARGUS in the Knowledge Hub** opens with the question typed.
 
 On request — **Ask the assistant for help** — and only where the requester's workspace has its own AI configuration
 enabled and checked, the assistant gives **first help**: up to five steps the person may safely do themselves,

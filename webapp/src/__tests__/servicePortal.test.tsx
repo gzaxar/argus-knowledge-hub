@@ -44,6 +44,20 @@ describe("the help centre", () => {
     expect(screen.getByText(/1 matching request type/)).toBeInTheDocument();
   });
 
+  it("asked a question it has no article for, says where it looked, lets one choose where from, and offers Ask ARGUS", async () => {
+    params.value = { siteId: "lnf" };
+    vi.spyOn(portalApi, "catalogue").mockResolvedValue({ ...catalogue, assistance: true,
+      origins: [{ id: "sparc", name: "SPARC" }, { id: "btf", name: "BTF" }] });
+    const assist = vi.spyOn(portalApi, "assist").mockResolvedValue({ articles: [], ai: null, ai_available: false,
+      ai_unavailable_reason: null, searched: [{ id: "sparc", name: "SPARC" }, { id: "lnf", name: "LNF" }] });
+    renderWith(<SitePortal />);
+    fireEvent.change(await screen.findByLabelText("Search for help"), { target: { value: "REDD cos'è?" } });
+    expect(await screen.findByText("No article found in SPARC, LNF.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Ask ARGUS/ })).toHaveAttribute("href", `/ask?draft=${encodeURIComponent("REDD cos'è?")}`);
+    fireEvent.change(screen.getByLabelText("Asking from"), { target: { value: "btf" } });
+    await waitFor(() => expect(assist).toHaveBeenLastCalledWith("lnf", "REDD cos'è?", "btf", false));
+  });
+
   it("reviews the destination before sending, and a retry sends the same submission", async () => {
     params.value = { siteId: "lnf", requestTypeUid: "rt-net" };
     vi.spyOn(portalApi, "catalogue").mockResolvedValue(catalogue);

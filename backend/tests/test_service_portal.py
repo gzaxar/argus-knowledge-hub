@@ -449,6 +449,34 @@ def test_knowledge_suggestions_come_from_the_requesters_own_readable_published_d
     assert [a["uid"] for a in out["articles"]] == [f"pub-{t}"]
 
 
+def test_articles_match_whole_words_and_say_where_they_were_looked_for(lab):
+    """"REDD cos'è?" finds the REDD logbook, not every page that says "Embedded"; the answer names the workspaces
+    searched."""
+    from app.models.document import Document, DocumentRevision
+    db, site, t = lab["db"], lab["ids"]["site"], lab["t"]
+    p = build_portal(lab)
+    r.put_service_desk_settings(site, r.PortalSettingsIn(enabled=True, assistance=True,
+                                                   helpdesk_request_type_uid=p["desk_type"]),
+                                identity=as_(lab, "site_admin"), db=db)
+    now = datetime.now(timezone.utc)
+    for code, title, body in (("redd", "REDD daily report", "Logbooks: REDD. Machine operations."),
+                              ("emb", "EmbeddedDisplay screenshot", "An embedded display of the magnets.")):
+        doc = Document(uid=f"{code}-{t}", code=f"D-{code}-{t}", title=title, workspace_id=lab["ids"]["sparc"],
+                       confidentiality="interno")
+        db.add(doc)
+        db.flush()
+        rev = DocumentRevision(uid=f"{code}-r-{t}", document_uid=doc.uid, revision_number=1, state="published",
+                               body_markdown=body, published_at=now)
+        db.add(rev)
+        db.flush()
+        doc.current_revision_uid = rev.uid
+    db.commit()
+    out = r.assist(site, r.PortalAssistIn(text="REDD cos'è?", origin_workspace_id=lab["ids"]["sparc"]),
+                   identity=as_(lab, "requester"), db=db)
+    assert [a["uid"] for a in out["articles"]] == [f"redd-{t}"]
+    assert out["searched"][0]["id"] == lab["ids"]["sparc"]
+
+
 def test_first_help_comes_from_articles_the_requester_may_read_in_the_services_workspaces(lab, monkeypatch):
     from app.models.document import Document, DocumentRevision
     from app.models.llm_config import LLMConfig

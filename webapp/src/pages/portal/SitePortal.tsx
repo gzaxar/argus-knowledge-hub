@@ -59,6 +59,9 @@ export function SitePortal() {
   const [q, setQ] = useState("");
   const [category, setCategory] = useState<string | null>(null);
   const data = cat.data;
+  // Where the person asks from, among their workspaces at the site: its articles are searched first.
+  const [from, setFrom] = useState<string | null>(null);
+  const origin = from ?? data?.origins[0]?.id;
 
   const hits = useMemo(() => {
     if (!data || !q.trim()) return [];
@@ -109,7 +112,16 @@ export function SitePortal() {
               <li key={rt.uid}><RequestTypeLink siteId={siteId} rt={rt} service={svc.name} /></li>
             ))}
           </ul>
-          {data.assistance && <AssistHint siteId={siteId} data={data} text={q} />}
+          {data.assistance && data.origins.length > 1 && (
+            <label className="mt-4 flex items-center gap-2 text-sm text-slate-600">Asking from
+              <select value={origin} onChange={(e) => setFrom(e.target.value)}
+                      className="rounded border border-slate-300 bg-white px-2 py-1 text-sm">
+                {data.origins.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </select>
+            </label>
+          )}
+          {data.assistance && <AssistHint siteId={siteId} data={data} text={q} origin={origin} />}
+          {!data.assistance && hits.length === 0 && <AskArgus text={q} />}
         </section>
       ) : (
         <>
@@ -189,8 +201,19 @@ function RequestTypeLink({ siteId, rt, service }: { siteId: string; rt: PortalRe
 /** Optional help from the search box: articles the person can read (in their own workspace and the services'
  *  workspaces), and — only when they ask — first steps the assistant draws from those articles, with the service
  *  that fits and a drafted summary if they still need help. */
-function AssistHint({ siteId, data, text }: { siteId: string; data: PortalCatalogue; text: string }) {
-  const origin = data.origins[0]?.id;
+/** Not a request but a question ("what is REDD?"): Ask ARGUS, in the Knowledge Hub, with the question typed. */
+function AskArgus({ text }: { text: string }) {
+  return (
+    <p className="mt-4 text-sm text-slate-600">
+      A question rather than a request?{" "}
+      <Link to={`/ask?draft=${encodeURIComponent(text.trim())}`} className="font-medium text-indigo-700 hover:underline">
+        Ask ARGUS in the Knowledge Hub →
+      </Link>
+    </p>
+  );
+}
+
+function AssistHint({ siteId, data, text, origin }: { siteId: string; data: PortalCatalogue; text: string; origin?: string }) {
   const [asked, setAsked] = useState(false);
   const [solved, setSolved] = useState(false);
   const articles = useQuery({
@@ -262,6 +285,12 @@ function AssistHint({ siteId, data, text }: { siteId: string; data: PortalCatalo
           <span className="mt-2 block text-xs text-slate-500">Suggestions from the help articles: you decide, and you review anything before it is sent.</span>
         </div>
       )}
+      {!!res.searched?.length && (
+        <p className="text-xs text-slate-500" data-searched>
+          {res.articles.length ? "Articles" : "No article"} found in {res.searched.map((w) => w.name).join(", ")}.
+        </p>
+      )}
+      {res.articles.length === 0 && !(ai?.first_help?.length) && <AskArgus text={text} />}
       {res.articles.length > 0 && (
         <div className="rounded-lg border border-slate-200 bg-white p-4">
           <h3 className="text-sm font-semibold text-slate-700">Articles that may help</h3>
