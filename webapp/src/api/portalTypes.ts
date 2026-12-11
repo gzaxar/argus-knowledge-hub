@@ -121,6 +121,8 @@ export interface PortalAssistResult {
   articles: { uid: string; code: string; title: string; excerpt: string; workspace_id: string }[];
   ai_available: boolean;
   ai_unavailable_reason: string | null;
+  /** Where the articles were looked for: the person's workspace, then the services' workspaces they may read. */
+  searched?: { id: string; name: string }[];
   ai: null | {
     error?: string; why?: string; title?: string; summary?: string; request_type_uid?: string | null;
     /** Steps the requester may try first, drawn from `sources` (articles they may read). Empty when none cover it. */
