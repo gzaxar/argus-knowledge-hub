@@ -30664,7 +30664,7 @@
     },
     "/v1/assets/{uid}/site-sharing": {
       "get": {
-        "description": "Whether a site's place is shared with the site's facilities, or withheld (itself, or by a place it is in).",
+        "description": "Whether a site's place is shared with the site's facilities, or withheld (itself, or by a place it is in).\nA place of a workspace that is not a site answers `null`: there is nothing to share, and asking is no error.",
         "operationId": "get_site_sharing_v1_assets__uid__site_sharing_get",
         "parameters": [
           {
