@@ -407,6 +407,24 @@ person's value (default), take the source's, or take whichever is newer.
 Re-run the saved configuration to update the same source. Something that disappeared from the source has not
 necessarily been removed or retired at the facility: find out before you change it by hand.
 
+
+<!-- source-and-argus-auth-v1:begin -->
+## Source credentials versus ARGUS authentication
+
+A direct import reads a source system such as Jira or Confluence. Its saved configuration uses credentials
+accepted by that source, in the authentication mode that source installation supports.
+
+These credentials are distinct from an **ARGUS personal access token**, which lets an external script
+call the ARGUS API. Do not use a Jira token at an ARGUS API-token prompt, or an ARGUS token in a Jira
+source configuration.
+
+For a manual Excel/CSV upload through **Assets → Import a spreadsheet**, use your existing browser
+sign-in; no separate token is needed. The file may contain data you transcribed from Jira, but that does
+not turn the upload into a direct Jira import or establish a saved Jira synchronisation configuration.
+
+See **Importing a spreadsheet** for preparing and checking the file, and **My account, API tokens and
+the mobile app** for ARGUS token scopes, workspace selection and authentication errors.
+<!-- source-and-argus-auth-v1:end -->
 ## Import only selected Jira object types
 
 In a Jira objects configuration, **Object types to import** accepts exact source type names separated by

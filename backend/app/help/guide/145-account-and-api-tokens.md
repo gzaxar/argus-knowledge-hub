@@ -158,3 +158,41 @@ what it may do, when it expires, and when it was last used. An administrator can
 The Android and iOS app does **not** use tokens typed into it: it signs in like the web app, through the phone's
 browser, with the identity provider, and works with the person's own roles. How to use it, how it signs in and how
 its access is withdrawn are in *The mobile app (ARGUS Field)*.
+
+
+<!-- manual-import-auth-v1:begin -->
+## Authentication for manual imports and API scripts
+
+Importing an Excel or CSV file through **Assets → Import a spreadsheet** uses your current browser
+sign-in. You do not need to generate or paste a personal access token for this operation. Your account
+needs **Create** on **Equipment**, and **Modify** as well to update existing records.
+
+A script calling the ARGUS API uses an **ARGUS personal access token** from the installation it calls.
+Credentials for Jira, Confluence or a private Git repository authenticate to that source system; they
+are not interchangeable with an ARGUS token. Transcribing Jira data into an Excel file does not require
+a Jira token to upload that file to ARGUS.
+
+| Operation | ARGUS permissions and token scopes |
+|---|---|
+| Read equipment and documents | **Read** on **Equipment** and **Documents** |
+| Create equipment | **Create** on **Equipment**; also **Read** if the script checks existing records |
+| Update equipment | **Modify** on **Equipment**; also **Read** for prior checks |
+| Add comments to equipment | **Create** on **Equipment**; also **Read** to check existing comments |
+| Link an existing document to equipment | **Modify** on **Documents**, plus **Read** on the documents and equipment for prior checks |
+
+These are the permissions for the operations shown, not a single preset for every script. A script that
+creates types, attaches files or updates an AI index can require additional permissions. The token must
+allow each action and resource, and its owner's current roles must also allow them. A read-only token
+cannot insert data. Refer to `<api>/docs` for the endpoints of the installation you are using.
+
+When a script asks for the token, paste only its value, without quotes or the word `Bearer`. The script
+adds the `Authorization: Bearer …` header. Set `X-Workspace-Id` to the workspace ID, for example `eli`,
+unless the token is fixed to that workspace. A token fixed to another workspace cannot be redirected by
+changing this header.
+
+Use the **API base URL** of the intended installation, which may differ from its browser URL. A cloud
+token is not automatically valid against an independent local database. Keep tokens out of Excel/CSV
+files, command examples, documents and source control. Revoke a token when it is no longer needed.
+
+For file layout, column mapping and row validation, see **Importing a spreadsheet**.
+<!-- manual-import-auth-v1:end -->

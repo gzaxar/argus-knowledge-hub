@@ -71,3 +71,24 @@ property that must be unique) a record of the type here already holds is that re
 importing it again after fixing a few rows adds only those rows, and makes no second record of the others.
 
 Fields of a restricted class you may not see cannot be written by an import, and are never overwritten by one.
+
+
+<!-- spreadsheet-auth-v1:begin -->
+## Sign-in and permissions for a manual file import
+
+Uploading an Excel or CSV file from this page uses your browser sign-in. **No API token needs to be
+pasted into the spreadsheet importer**, even when you copied the data manually from Jira.
+
+Your account needs **Create** on **Equipment** to use the importer. Updating records also needs
+**Modify**, with **Update records whose key is already here** ticked. A matching name alone does not
+establish that a row updates an existing record: check its key and the row preview before importing.
+
+If a separate script uploads or creates records through the API, use an **ARGUS personal access token**,
+with the scopes and resource access that script needs. A Jira token authenticates to Jira and does not
+authorise writes to ARGUS. See **My account, API tokens and the mobile app**, under **Authentication for
+manual imports and API scripts**.
+
+Before importing, check the selected connection and workspace. Validate every row and review the counts
+of new and updated records. Never add a token as a spreadsheet column or invent missing source dates to
+pass validation; resolve the selected type and its required fields instead.
+<!-- spreadsheet-auth-v1:end -->
