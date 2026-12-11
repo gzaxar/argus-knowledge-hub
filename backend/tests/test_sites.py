@@ -341,6 +341,18 @@ def test_withholding_a_building_previews_then_ends_facility_placements(plan):
     assert indoor.current(db, r["sparc_pump"].uid) is None
 
 
+def test_asking_whether_a_place_of_no_site_is_shared_is_no_error(plan):
+    """A building of a workspace that is not a site: its card asks, and is told there is nothing to share."""
+    db, ids = plan["db"], plan["ids"]
+    own = make(db, ids["other"], "Building", "Not at a site")
+    db.commit()
+    admin = _as(plan["admin"])
+    got = admin.get(f"/v1/assets/{own.uid}/site-sharing", headers={"X-Workspace-Id": ids["other"]})
+    assert got.status_code == 200 and got.json() is None
+    shared = admin.get(f"/v1/assets/{plan['rec']['building'].uid}/site-sharing", headers={"X-Workspace-Id": ids["lnf"]})
+    assert shared.status_code == 200 and shared.json()["shared"]
+
+
 def test_a_facility_leaving_its_site_previews_then_loses_its_placements(plan):
     db, ids, r, people, p = plan["db"], plan["ids"], plan["rec"], plan["people"], plan["plan"]
     _place_on(_as(people["sparc"]), ids["sparc"], r["sparc_pump"].uid, p.uid, r["hall"].uid, 10, 10)

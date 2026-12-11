@@ -113,7 +113,7 @@ Indoors: `_level` / `_plan` read where the place is seen and change only in its 
 accepts a place, floor and plan the record's workspace reaches; `_viewer` filters a plan's records, a place's
 contents and a record's containers per record (reachable from the viewer's workspace with its grants, or in the
 record's own workspace if the person may read it, with that workspace's grants); `/map/plans` lists the plans of
-every place seen; `GET/PUT /v1/assets/{uid}/site-sharing` withholds a place and what is inside it (preview
+every place seen; `GET/PUT /v1/assets/{uid}/site-sharing` withholds a place and what is inside it (the GET answers `null` for a place of a workspace that is not a site) (preview
 unless `confirm`) or shares it again. Tests: tests/test_sites.py.
 
 **S3 — Transfers carry indoors, with a preview.** Floors, plans, files, fits, eligible placements; the

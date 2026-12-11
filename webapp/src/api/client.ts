@@ -201,11 +201,36 @@ import type {
   FollowState,
 } from "./ledgerTypes";
 
+/** What a refused request says to a person: the API's own message (`detail`, or its `error`/`message`), a
+ *  validation's fields and reasons, else the status — never the JSON body itself. */
+export function readableError(status: number, body: unknown): string {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail)) {
+    const parts = detail.map((d) => {
+      const x = d as { loc?: unknown[]; msg?: string };
+      const field = Array.isArray(x.loc) ? x.loc.filter((l) => l !== "body").join(".") : "";
+      return x.msg ? (field ? `${field}: ${x.msg}` : x.msg) : null;
+    }).filter(Boolean);
+    if (parts.length) return parts.join("; ");
+  }
+  if (detail && typeof detail === "object") {
+    const o = detail as { error?: unknown; message?: unknown };
+    if (typeof o.error === "string" && o.error) return o.error;
+    if (typeof o.message === "string" && o.message) return o.message;
+  }
+  if (status === 401) return "You are not signed in any more: sign in again.";
+  if (status === 403) return "You are not allowed to do this here.";
+  if (status === 404) return "Not found: it may have been removed.";
+  if (status >= 500) return `The server failed (${status}): try again in a moment.`;
+  return `The request was refused (${status}).`;
+}
+
 export class ApiError extends Error {
   status: number;
   body: unknown;
   constructor(status: number, body: unknown) {
-    super(`API error ${status}: ${JSON.stringify(body)}`);
+    super(readableError(status, body));
     this.status = status;
     this.body = body;
   }
