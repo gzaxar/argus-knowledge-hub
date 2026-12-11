@@ -2521,6 +2521,8 @@ export interface AssetLocationView {
     via: { uid: string; key: string; name: string; type: string } | null;
     outline: GeoGeometry | null;
   } | null;
+  /** The outline of the nearest place it is in that has one (its building), drawn around it on the map. */
+  around?: GeoGeometry | null;
   history: PlacedFeature[];
   observations: LocationObservation[];
 }

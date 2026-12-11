@@ -239,3 +239,11 @@ def test_a_room_placed_on_its_buildings_plan_is_shown_with_the_buildings_outline
     assert d and d["from"] == "plan", (view["location"], view["locatable"])
     assert d["outline"] and d["outline"]["type"] == "Polygon", d
     assert d["outline"]["coordinates"][0][0] == pytest.approx([12.6800, 41.8200])
+    # With a point of its own (a rack set by hand), the building's outline is still drawn around it.
+    db = SessionLocal()
+    spatial.set_location(db, db.get(Asset, room), spatial.point(41.81975, 12.6805), actor="test")
+    db.commit()
+    db.close()
+    view = client.get(f"/v1/assets/{room}/location", headers=h).json()
+    assert view["derived"] is None and view["around"]["coordinates"][0][0] == pytest.approx([12.6800, 41.8200])
+    assert client.get(f"/v1/assets/{building}/location", headers=h).json()["around"] is None

@@ -434,7 +434,7 @@ def extents(db: Session, asset_filter, limit: int = 20000):
     return list(db.execute(q))
 
 
-def _outline_around(db: Session, asset: Asset, may=None, depth: int = 8) -> Optional[dict]:
+def outline_around(db: Session, asset: Asset, may=None, depth: int = 8) -> Optional[dict]:
     """The outline of the nearest place the record is in that has one (the building of a room placed on its plan):
     drawn around its point, so the map shows where it is, not only a dot. None when none the person may see has one."""
     from app.services import indoor
@@ -469,7 +469,7 @@ def derived_position(db: Session, asset: Asset, may=None, depth: int = 8) -> Opt
             lon, lat = indoor.to_lonlat(plan.transform, shown["x"], shown["y"])
             return {"from": "plan", "latitude": round(lat, 7), "longitude": round(lon, 7),
                     "accuracy_m": plan.residual_m, "plan": {"uid": plan.uid, "name": plan.name},
-                    "via": shown.get("via"), "outline": _outline_around(db, asset, may, depth)}
+                    "via": shown.get("via"), "outline": outline_around(db, asset, may, depth)}
     node, seen = asset, {asset.uid}
     for _ in range(depth):
         nxt = indoor._container_of(db, node)
