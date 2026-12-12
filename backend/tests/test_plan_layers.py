@@ -292,3 +292,30 @@ def test_beam_elements_are_the_beamline_with_their_kind_length_and_s(world):
     assert by[ids[0]]["layer"] == "beamline" and by[ids[0]]["element"] == {"kind": "quadrupole", "length": 0.12, "s": 11.5}
     assert by[ids[1]]["element"] == {"kind": "cavity", "length": None, "s": 3.2}
     assert by[ids[0]]["rotation"] == 90
+
+
+def test_a_buildings_plan_shows_what_stands_on_its_rooms_plans_and_a_rooms_plan_what_the_building_holds_there(world):
+    """Two plans on the map: the building's, and a room's own (the control room's). The desks placed on the room's
+    plan appear on the building's where they are, facing the same way; a rack placed on the building's plan in that
+    room appears on the room's."""
+    from tests.test_indoor import at
+    w, h = world, world["headers"]
+    hall = _unit(w, "Building N", "Building")
+    room = _unit(w, "Control room N", "Room")
+    big = client.post(f"/v1/assets/{hall}/plans", headers=h, files={"file": ("n.png", png(1000, 500), "image/png")}).json()
+    client.put(f"/v1/plans/{big['uid']}/placement", headers=h, json={"points": [cp(0, 0), cp(1000, 0), cp(0, 500)]})
+    client.put(f"/v1/assets/{room}/indoors", headers=h, json={"place_uid": hall, "plan_uid": big["uid"], "x": 400, "y": 150})
+    small = client.post(f"/v1/assets/{room}/plans", headers=h, files={"file": ("r.png", png(200, 100), "image/png")}).json()
+    pts = [{"x": u, "y": v, "longitude": at(300 + u, 100 + v)[0], "latitude": at(300 + u, 100 + v)[1]}
+           for u, v in ((0, 0), (200, 0), (0, 100))]
+    client.put(f"/v1/plans/{small['uid']}/placement", headers=h, json={"points": pts})
+    desk, rack = _unit(w, "plconsoleN", "Workstation"), _unit(w, "Rack N", "Rack")
+    client.put(f"/v1/assets/{desk}/indoors", headers=h,
+               json={"place_uid": room, "plan_uid": small["uid"], "x": 50, "y": 40, "rotation": 90})
+    client.put(f"/v1/assets/{rack}/indoors", headers=h, json={"place_uid": room, "plan_uid": big["uid"], "x": 420, "y": 150})
+    on_big = {i["uid"]: i for i in client.get(f"/v1/plans/{big['uid']}/scene", headers=h).json()["items"]}
+    assert abs(on_big[desk]["x"] - 350) < 1 and abs(on_big[desk]["y"] - 140) < 1 and on_big[desk]["rotation"] == 90
+    assert on_big[desk]["shape"] == "desk" and on_big[desk]["on_plan"] == small["name"]
+    on_small = {i["uid"]: i for i in client.get(f"/v1/plans/{small['uid']}/scene", headers=h).json()["items"]}
+    assert abs(on_small[rack]["x"] - 120) < 1 and abs(on_small[rack]["y"] - 50) < 1
+    assert desk in on_small and "on_plan" not in on_small[desk]

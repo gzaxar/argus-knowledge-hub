@@ -84,6 +84,15 @@ neighbours less than 4 m apart (`elementParts`, `pipeSegments` in `lib/scene3d.t
 place its elements on a plan placed on the map, each at its point along the line, facing the beam's direction.
 The placing form takes the point as typed pixels too.
 
+**Plans inside plans.** A record has one placement, on one plan. A plan placed on the map also shows, where they
+are, the records placed on the plans of places inside its place (a control room's desks on the room's own plan, the
+linac on the accelerator hall's), and a room's plan shows what was placed in that room on the plan of a place around
+it (its racks on the building's plan). The point goes through the map (`_from_inner_plans`); the facing is turned by
+the difference between the two plans' north; an item shown so has `on_plan`, the name of the plan it is placed on.
+
+**Floors.** A room outline carries `floor_m`, from its record's placement floor: in 3D a room of an upper floor
+stands that high, on a translucent slab, so that what is placed on that floor stands on something.
+
 `scene` is `layers` plus `metres_per_px` (from the plan's placement on the map; 0.1 m when it is not placed,
 `scale_known: false`), `units` (each unit held in a rack on the plan, with its rack, units and face) and `relations`
 between everything the plan shows; on a plan ARGUS drew (docs/plan-drawing.md), `drawn_rooms` — its rooms as walls,

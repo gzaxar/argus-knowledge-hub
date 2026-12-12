@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlanSceneView } from "../api/client";
-import { BEAM_Y, DESK, RACK, U_M, anchors, arc, deskParts, drawnRelations, elementParts, pipeSegments, relationColour, turnOf, unitBox } from "../lib/scene3d";
+import { BEAM_Y, DESK, floorSlabs, RACK, U_M, anchors, arc, deskParts, drawnRelations, elementParts, pipeSegments, relationColour, turnOf, unitBox } from "../lib/scene3d";
 
 const v = {
   metres_per_px: 0.1,
@@ -105,5 +105,14 @@ describe("the beamline in 3D", () => {
     const at = (x: number): [number, number, number] => [x, BEAM_Y, 0];
     const segs = pipeSegments([{ s: 2, at: at(2) }, { s: 0, at: at(0) }, { s: 1, at: at(1) }, { s: 20, at: at(20) }]);
     expect(segs).toEqual([[at(0), at(1)], [at(1), at(2)]]);
+  });
+});
+
+describe("an upper floor", () => {
+  it("gets a slab under what stands on it, unless a room is drawn at that height", () => {
+    const items = [{ at: [10, 5] as [number, number], floor: 4 }, { at: [14, 7] as [number, number], floor: 4 },
+                   { at: [0, 0] as [number, number], floor: 0 }];
+    expect(floorSlabs(items, [])).toEqual([{ floor: 4, x0: 9, x1: 15, z0: 4, z1: 8 }]);
+    expect(floorSlabs(items, [4])).toEqual([]);
   });
 });
