@@ -45,6 +45,11 @@ attached to it on top, facing the person — four make a two-by-two wall. To sho
 
 A click on a screen opens that monitor; on the desk or the computer, the workstation.
 
+The building's plan shows, where they are, what is placed on the plans of its rooms (a control room's desks, the
+linac on the accelerator hall's plan), and a room's plan shows what was placed in it on the building's plan (its
+racks) — when the plans are placed on the map. A room of the first floor stands on its floor, drawn as a
+translucent slab at its height, with what is placed there on it.
+
 The **beamline** is drawn the same way, very simplified: every magnet, cavity, gun, BPM, screen or dump placed on
 the plan as the shape of its kind, as long as its record's *Magnetic/effective length*, at the beam's height, and
 the beam pipe joining them in the order of their *s position*. Place each element at its point along the line

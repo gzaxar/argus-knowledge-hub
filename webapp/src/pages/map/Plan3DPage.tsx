@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { indoorApi, type PlanLayerId, type PlanSceneView } from "../../api/client";
 import { usePlanImage } from "../../components/PlanView";
-import { BEAM_Y, RACK, anchors, arc, bodyOf, deskParts, drawnRelations, elementParts, floorOf, pipeSegments, relationColour, turnOf, unitBox, type Part } from "../../lib/scene3d";
+import { BEAM_Y, RACK, anchors, arc, bodyOf, deskParts, drawnRelations, elementParts, floorOf, floorSlabs, pipeSegments, relationColour, turnOf, unitBox, type Part } from "../../lib/scene3d";
 import { LAYER_COLOUR } from "./PlanLayersPage";
 
 type Shown = "places" | "beamline" | "racks" | "fixed" | "devices" | "zones" | "paths";
@@ -134,6 +134,19 @@ export default function Plan3DPage() {
       edges.rotation.x = -Math.PI / 2;
       const g = new THREE.Group();
       g.add(mesh, edges);
+      // A room of an upper floor stands on its floor: its walls that high, and the floor itself under what is in it.
+      const floorY = s.floor_m ?? 0;
+      if (floorY > 0) {
+        const slab = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.2, bevelEnabled: false }),
+          new THREE.MeshLambertMaterial({ color: "#cbd5e1", transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
+        slab.rotation.x = -Math.PI / 2;
+        slab.position.y = -0.2;
+        const rim = new THREE.LineSegments(new THREE.EdgesGeometry(slab.geometry, 30), new THREE.LineBasicMaterial({ color: "#475569" }));
+        rim.rotation.x = -Math.PI / 2;
+        rim.position.y = -0.2;
+        g.add(slab, rim);
+        g.position.y = floorY;
+      }
       if (s.uid) tag(mesh, { uid: s.uid, name: s.name, key: s.key, type: s.type, area: true });
       groups[room ? "places" : "zones"].add(g);
     }
@@ -225,6 +238,18 @@ export default function Plan3DPage() {
       groups[i.layer === "racks" ? "racks" : i.layer in groups ? i.layer : "devices"].add(g);
     }
 
+    // An upper floor with things on it and no room drawn there: the slab they stand on.
+    const slabs = floorSlabs(v.items.map((i) => ({ at: floorOf(v, i.x, i.y) as [number, number], floor: i.floor_m ?? 0 })),
+      [...v.outlines, ...(v.drawn_rooms ?? [])].map((o) => o.floor_m ?? 0));
+    for (const sl of slabs) {
+      const w = sl.x1 - sl.x0, d = sl.z1 - sl.z0;
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, d),
+        new THREE.MeshLambertMaterial({ color: "#cbd5e1", transparent: true, opacity: 0.55 }));
+      slab.position.set(sl.x0 + w / 2, sl.floor - 0.1, sl.z0 + d / 2);
+      const rim = new THREE.LineSegments(new THREE.EdgesGeometry(slab.geometry), new THREE.LineBasicMaterial({ color: "#475569" }));
+      rim.position.copy(slab.position);
+      groups.places.add(slab, rim);
+    }
     // The beam pipe between the elements, in the order of s.
     for (const [a, b] of pipeSegments(pipePoints)) {
       const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b);

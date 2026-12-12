@@ -3644,6 +3644,8 @@ export interface PlanLayerItem {
   rack?: { holds: number; mounted: boolean };
   /** Which way it faces: degrees clockwise from the plan's up. */
   rotation?: number;
+  /** Placed on the plan of a room inside this plan's place (named here), shown where it is. */
+  on_plan?: string;
   /** How the 3D view draws it, when not as a plain block: a workstation as the desk it is used at. */
   shape?: "desk";
   /** A workstation's attached peripherals (monitors, a printer…), put on its desk. */
@@ -3652,7 +3654,9 @@ export interface PlanLayerItem {
   element?: { kind: string; length: number | null; s: number | null };
 }
 
-export interface PlanShape { uid: string; key: string | null; name: string; type: string; layer: PlanLayerId; points: [number, number][] }
+export interface PlanShape { uid: string; key: string | null; name: string; type: string; layer: PlanLayerId; points: [number, number][];
+  /** How high its floor stands above the plan's ground (a room of the first floor), in metres. */
+  floor_m?: number }
 
 export interface PlanLayersView extends FloorPlanView {
   layers: { id: PlanLayerId; label: string; on: boolean; count: number }[];

@@ -153,13 +153,56 @@ def _shapes(db: Session, plan: FloorPlan, may: Callable[[Asset], bool]) -> tuple
                 ring = ring[:-1]
             if len(ring) < 3 or all(_inside(c, ring) for c in box):
                 continue
+            here = indoor.current(db, asset.uid)
             outlines.append({"uid": asset.uid, "key": asset.key, "name": asset.name, "type": asset.type,
-                             "layer": outline_layer(asset), "points": [[round(x, 1), round(y, 1)] for x, y in ring]})
+                             "layer": outline_layer(asset), "points": [[round(x, 1), round(y, 1)] for x, y in ring],
+                             # The floor it is on: a room of the first floor stands on its floor, not on the ground.
+                             "floor_m": floor_height(db, here.level_uid) if here else 0.0})
         elif f.role == "route" and g.get("type") == "LineString":
             line = [indoor.to_plan(t, lon, lat) for lon, lat, *_ in g["coordinates"]]
             routes.append({"uid": asset.uid, "key": asset.key, "name": asset.name, "type": asset.type,
                            "layer": "paths", "points": [[round(x, 1), round(y, 1)] for x, y in line]})
     return outlines, routes
+
+
+class _Moved:
+    """A placement on an inner plan, as it falls on this one: its point, its facing and its floor."""
+
+    def __init__(self, x: float, y: float, rotation: Optional[float], level_uid: Optional[str], plan_name: str):
+        self.plan_x, self.plan_y, self.rotation_deg, self.level_uid, self.plan_name = x, y, rotation, level_uid, plan_name
+
+
+def _from_inner_plans(db: Session, plan: FloorPlan) -> list[tuple[Asset, "_Moved"]]:
+    """The records placed on the plans of places inside this plan's place (a room of the building, a hall of the
+    site), and those placed in this plan's place on the plan of a place around it (a room's racks on the building's
+    plan), each at the point of this plan where it is — through the map, both plans being placed on it — and facing
+    the same way in the world. Nothing when this plan is not placed on the map."""
+    if not plan.transform:
+        return []
+    north_here = indoor.north_deg(plan) or 0.0
+    out: list[tuple[Asset, _Moved]] = []
+    others = db.scalars(select(FloorPlan).where(FloorPlan.uid != plan.uid, FloorPlan.transform.is_not(None),
+                                                FloorPlan.workspace_id == plan.workspace_id))
+    for other in others:
+        if other.place_uid == plan.place_uid:
+            continue
+        inside = plan.place_uid in {c.uid for c in indoor.containers(db, other.place_uid)}
+        # The other way round: on the building's plan, what was placed in this room (its racks).
+        around = not inside and other.place_uid in {c.uid for c in indoor.containers(db, plan.place_uid)}
+        if not (inside or around):
+            continue
+        north_there = indoor.north_deg(other) or 0.0
+        for a, p in indoor.on_plan(db, other.uid):
+            if around and not (p.place_uid == plan.place_uid or
+                               plan.place_uid in {c.uid for c in indoor.containers(db, a.uid)}):
+                continue
+            lon, lat = indoor.to_lonlat(other.transform, p.plan_x, p.plan_y)
+            x, y = indoor.to_plan(plan.transform, lon, lat)
+            if not (0 <= x <= plan.width_px and 0 <= y <= plan.height_px):
+                continue
+            turn = None if p.rotation_deg is None else round((p.rotation_deg - north_there + north_here) % 360, 1)
+            out.append((a, _Moved(round(x, 1), round(y, 1), turn, p.level_uid, other.name)))
+    return out
 
 
 def floor_height(db: Session, level_uid: Optional[str]) -> float:
@@ -180,6 +223,11 @@ def layers(db: Session, plan: FloorPlan, may: Callable[[Asset], bool], *, may_re
            activities_of: Optional[Callable[[], list]] = None) -> dict:
     """The plan and what it shows, layer by layer (the module's description)."""
     placed = [(a, p) for a, p in indoor.on_plan(db, plan.uid) if may(a)]
+    # What stands on the plan of a room inside this plan's place (a control room's desks on its own plan, the linac on
+    # the accelerator hall's) is shown here too, where it is: both plans are placed on the map.
+    inner = [(a, p) for a, p in _from_inner_plans(db, plan) if may(a)]
+    placed += inner
+    shown_from = {a.uid: p.plan_name for a, p in inner}
     uids = {a.uid for a, _ in placed}
     in_rack = _in_some_rack(db, uids)
     racks = {a.uid for a, _ in placed if a.type in RACK_TYPES}
@@ -198,6 +246,8 @@ def layers(db: Session, plan: FloorPlan, may: Callable[[Asset], bool], *, may_re
         item = {"uid": a.uid, "key": a.key, "name": a.name, "type": a.type, "x": p.plan_x, "y": p.plan_y,
                 "layer": layer, "tickets": 0, "activities": 0, "floor_m": floor_height(db, p.level_uid),
                 "rotation": p.rotation_deg or 0}
+        if a.uid in shown_from:
+            item["on_plan"] = shown_from[a.uid]          # placed on that room's own plan, shown here where it is
         if a.uid in racks:
             item["rack"] = {"holds": len(visible_held.get(a.uid, ())),
                             "mounted": db.scalar(select(RackMounting.uid).where(

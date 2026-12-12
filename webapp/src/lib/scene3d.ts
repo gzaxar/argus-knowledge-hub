@@ -171,3 +171,19 @@ export function pipeSegments(points: { s: number; at: P3 }[], reach = 4): [P3, P
   }
   return out;
 }
+
+/** Where an upper floor has things on it but no room drawn on it: the slab they stand on, the rectangle around
+ *  them with a margin, one per floor height (x, z in metres, the floor's height). */
+export function floorSlabs(items: { at: [number, number]; floor: number }[], roomsAt: number[], margin = 1):
+  { floor: number; x0: number; z0: number; x1: number; z1: number }[] {
+  const by = new Map<number, [number, number][]>();
+  for (const i of items) {
+    if (i.floor <= 0 || roomsAt.some((r) => Math.abs(r - i.floor) < 0.01)) continue;
+    by.set(i.floor, [...(by.get(i.floor) ?? []), i.at]);
+  }
+  return [...by.entries()].map(([floor, pts]) => ({
+    floor,
+    x0: Math.min(...pts.map((p) => p[0])) - margin, x1: Math.max(...pts.map((p) => p[0])) + margin,
+    z0: Math.min(...pts.map((p) => p[1])) - margin, z1: Math.max(...pts.map((p) => p[1])) + margin,
+  }));
+}
