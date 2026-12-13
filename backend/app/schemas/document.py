@@ -78,6 +78,8 @@ class DocumentOut(BaseModel):
     updated_at: datetime
     # Filled by the list only.
     latest_revision: Optional[LatestRevisionOut] = None
+    # Filled by the list: when the published revision is due for review (the cockpit's "reviews overdue").
+    next_review_due: Optional[date] = None
 
 
 class DocumentRevisionCreate(BaseModel):

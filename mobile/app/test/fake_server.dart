@@ -416,7 +416,16 @@ class FakeArgus {
             'not_linked_to_assets': 0, 'recent': [doc]},
         });
       }
-      if (p == '/v1/documents') return _json([fixtureJson('document'), fixtureJson('draft')]);
+      if (p == '/v1/documents') {
+        // The draft is in review; the published one is past its review date and speaks of flanges in its text.
+        final doc = {...fixtureJson('document') as Map<String, dynamic>, 'next_review_due': '2020-01-01'};
+        final draft = {...fixtureJson('draft') as Map<String, dynamic>,
+          'latest_revision': {'uid': '$draftUid-r1', 'revision_number': 1, 'state': 'in_review',
+            'updated_at': '2026-10-05T07:00:00Z'}};
+        final text = q['q']?.toLowerCase();
+        if (text != null) return _json(text.contains('flange') ? [doc] : <Object>[]);
+        return _json([doc, draft]);
+      }
       if (p == '/v1/documents/$documentUid/revisions') {
         return _json([revision(documentUid, 1, 'published', '# Ion pump replacement')]);
       }
@@ -440,7 +449,13 @@ class FakeArgus {
             .where((a) => q['q'] == null ||
                 '${a['key']} ${a['name']}'.toLowerCase().contains(q['q']!.toLowerCase()))
             .where((a) => q['schema_uid'] == null || a['schema_uid'] == q['schema_uid'])
+            // In a place (the room the ion pump is in) or only places: the ion pump, the room.
+            .where((a) => q['inside'] == null || a['uid'] == ionPumpUid)
             .toList();
+        if (q['places'] == 'true') {
+          rows = [{'uid': 'room-12', 'key': 'ROOM-12', 'name': 'Room 12', 'type': 'Area', 'schema_uid': 'area',
+            'created_at': '2026-01-01T00:00:00Z', 'updated_at': '2026-01-01T00:00:00Z'}];
+        }
         final by = {'name': 'name', 'key': 'key', 'created': 'created_at', 'updated': 'updated_at'}[q['sort'] ?? 'name']!;
         rows.sort((a, b) => (a[by] as String).compareTo(b[by] as String));
         if (q['order'] == 'desc') rows = rows.reversed.toList();

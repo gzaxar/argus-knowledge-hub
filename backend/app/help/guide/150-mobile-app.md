@@ -47,8 +47,8 @@ Six tabs along the bottom, each keeping its place while you use another:
 |---|---|
 | **Home** | search (and **Advanced search**, the icon in the search box), **Scan label**, and the cockpit: open tickets and the counts that need attention, **your tickets in every workspace**, equipment with most open tickets, knowledge health, recent activity |
 | **Tickets** | open, yours or all; search; sort by title, creation or change; narrow to a kind |
-| **Docs** | documents: search, sort, narrow to a type; which have nothing published yet |
-| **Assets** | the workspace's equipment, a page at a time: search by key or name, sort, narrow to a type and the types under it |
+| **Docs** | documents: search the title, code and text, sort, narrow to a type and to where they stand (draft, in review, approved, published, review overdue); which have nothing published yet. The cockpit's **Awaiting approval** and **Reviews overdue** open them so narrowed |
+| **Assets** | the workspace's equipment, a page at a time: search by key or name, sort, narrow to a type and the types under it, and to a place (**Anywhere** → a building, a room, a rack: what is in it, however deep) |
 | **Graph** | start from equipment, a ticket or a document: what it is connected to, and what is related by meaning |
 | **Ask** | the assistant (see *Ask ARGUS*) |
 
@@ -119,6 +119,10 @@ photo** or **Choose from photos**, so a picture already on the phone can be used
 building, a hall or a room with floor plans also lists them under **Inside**, floor by floor — tap one to go in.
 The **search** button finds a located record (by name, key or type) and takes the map to it, outlined in orange.
 The **layers** button turns layers off and on (remembered on the phone). The round button centres the map on you.
+
+A record's **Location** says where it is, also for a type with no position on the map (a workstation, a server):
+the room it is in (tap it to open the room), **On the plan**, **In 3D** (the plan's 3D on the web, with it selected),
+**Everything in** its room, and for a place or a rack **What is in it**.
 
 **Near me** lists what has a location around the phone (50 m, 200 m or 1 km), nearest first; the **map** button
 beside each one opens the map on it.

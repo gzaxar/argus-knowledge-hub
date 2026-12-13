@@ -13,6 +13,7 @@ part of openapi.api;
 class IssueCommentOut {
   /// Returns a new [IssueCommentOut] instance.
   IssueCommentOut({
+    this.audience = 'internal',
     required this.author,
     required this.body,
     required this.createdAt,
@@ -20,6 +21,8 @@ class IssueCommentOut {
     required this.uid,
     required this.updatedAt,
   });
+
+  String audience;
 
   String author;
 
@@ -35,6 +38,7 @@ class IssueCommentOut {
 
   @override
   bool operator ==(Object other) => identical(this, other) || other is IssueCommentOut &&
+    other.audience == audience &&
     other.author == author &&
     other.body == body &&
     other.createdAt == createdAt &&
@@ -45,6 +49,7 @@ class IssueCommentOut {
   @override
   int get hashCode =>
     // ignore: unnecessary_parenthesis
+    (audience.hashCode) +
     (author.hashCode) +
     (body.hashCode) +
     (createdAt.hashCode) +
@@ -53,10 +58,11 @@ class IssueCommentOut {
     (updatedAt.hashCode);
 
   @override
-  String toString() => 'IssueCommentOut[author=$author, body=$body, createdAt=$createdAt, issueUid=$issueUid, uid=$uid, updatedAt=$updatedAt]';
+  String toString() => 'IssueCommentOut[audience=$audience, author=$author, body=$body, createdAt=$createdAt, issueUid=$issueUid, uid=$uid, updatedAt=$updatedAt]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
+      json[r'audience'] = this.audience;
       json[r'author'] = this.author;
       json[r'body'] = this.body;
       json[r'created_at'] = this.createdAt.toUtc().toIso8601String();
@@ -85,6 +91,7 @@ class IssueCommentOut {
       }());
 
       return IssueCommentOut(
+        audience: mapValueOfType<String>(json, r'audience') ?? 'internal',
         author: mapValueOfType<String>(json, r'author')!,
         body: mapValueOfType<String>(json, r'body')!,
         createdAt: mapDateTime(json, r'created_at', r'')!,

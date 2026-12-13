@@ -452,10 +452,13 @@ class DocumentsApi {
   ///
   /// * [String] documentTypeUid:
   ///
+  /// * [String] q:
+  ///   Only documents with every word of this in their title, code or text (the published revision's, else the newest), ignoring case.
+  ///
   /// * [String] authorization:
   ///
   /// * [String] xWorkspaceId:
-  Future<Response> listDocumentsWithHttpInfo({ String? documentTypeUid, String? authorization, String? xWorkspaceId, }) async {
+  Future<Response> listDocumentsWithHttpInfo({ String? documentTypeUid, String? q, String? authorization, String? xWorkspaceId, }) async {
     // ignore: prefer_const_declarations
     final path = r'/v1/documents';
 
@@ -468,6 +471,9 @@ class DocumentsApi {
 
     if (documentTypeUid != null) {
       queryParams.addAll(_queryParams('', 'document_type_uid', documentTypeUid));
+    }
+    if (q != null) {
+      queryParams.addAll(_queryParams('', 'q', q));
     }
 
     if (authorization != null) {
@@ -497,11 +503,14 @@ class DocumentsApi {
   ///
   /// * [String] documentTypeUid:
   ///
+  /// * [String] q:
+  ///   Only documents with every word of this in their title, code or text (the published revision's, else the newest), ignoring case.
+  ///
   /// * [String] authorization:
   ///
   /// * [String] xWorkspaceId:
-  Future<List<DocumentOut>?> listDocuments({ String? documentTypeUid, String? authorization, String? xWorkspaceId, }) async {
-    final response = await listDocumentsWithHttpInfo( documentTypeUid: documentTypeUid, authorization: authorization, xWorkspaceId: xWorkspaceId, );
+  Future<List<DocumentOut>?> listDocuments({ String? documentTypeUid, String? q, String? authorization, String? xWorkspaceId, }) async {
+    final response = await listDocumentsWithHttpInfo( documentTypeUid: documentTypeUid, q: q, authorization: authorization, xWorkspaceId: xWorkspaceId, );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }

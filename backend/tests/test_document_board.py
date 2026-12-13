@@ -31,3 +31,26 @@ def test_the_list_gives_each_document_its_newest_revision(ws):
     assert row["current_revision_uid"] == first["current_revision_uid"]
     # The single document is unchanged: the list alone fills it.
     assert client.get(f"/v1/documents/{uid}", headers=headers).json()["latest_revision"] is None
+
+
+def test_the_list_finds_documents_by_their_text(ws):
+    _ws, headers = ws
+    uid = published(headers, title="Pump maintenance")          # its text: "Steps"
+    draft = client.post("/v1/documents", headers=headers, json={"uid": str(uuid.uuid4()), "title": "Notes",
+                                                                 "body_markdown": "Check the turbo pump bearings"}).json()
+    found = lambda q: {d["uid"] for d in client.get("/v1/documents", headers=headers, params={"q": q}).json()}
+    assert uid in found("maintenance") and uid in found("steps") and uid not in found("bearings")
+    assert draft["uid"] in found("TURBO bearings") and draft["uid"] not in found("turbo valve")
+
+
+def test_the_list_gives_when_the_published_revision_is_due_for_review(ws):
+    _ws, headers = ws
+    uid = published(headers)
+    rev = listed(headers, uid)["current_revision_uid"]
+    from app.db import SessionLocal
+    from app.models.document import DocumentRevision
+    from datetime import date
+    with SessionLocal() as db:
+        db.get(DocumentRevision, rev).next_review_due = date(2020, 1, 1)
+        db.commit()
+    assert listed(headers, uid)["next_review_due"] == "2020-01-01"

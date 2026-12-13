@@ -148,11 +148,38 @@ class _LocationSectionState extends ConsumerState<LocationSection> {
     }
   }
 
+  /// The 3D of its plan on the web, with it selected: its own plan, else the plan of the room (or the hall, the
+  /// building) it is in — the web selects the room when the record has no point on it.
+  Future<void> _open3d(IndoorInfo inside) async {
+    final messenger = ScaffoldMessenger.of(context);
+    var plan = inside.plan?.uid;
+    try {
+      if (plan == null) {
+        final places = [if (inside.contents > 0) widget.uid, ?inside.placeUid, ...inside.chainUids];
+        final plans = await ref.read(locationRepositoryProvider).plansFor(places);
+        plan = plans.isEmpty ? null : plans.first.plan.uid;
+      }
+    } on Problem catch (p) {
+      messenger.showSnackBar(SnackBar(content: Text(p.message)));
+      return;
+    }
+    if (plan == null) {
+      messenger.showSnackBar(const SnackBar(content: Text('No floor plan of where it is yet: add one on the web.')));
+      return;
+    }
+    await launchUrl(ref.read(configProvider).webLink('/plans/$plan/3d',
+            {'focus': widget.uid, if (inside.placeUid != null) 'in': inside.placeUid!}),
+        mode: LaunchMode.externalApplication);
+  }
+
   @override
   Widget build(BuildContext context) {
     final r = ref.watch(assetLocationProvider(widget.uid));
     final l = r.value;
-    if (l == null || !l.locatable) return const SizedBox.shrink();
+    final inside = ref.watch(indoorProvider(widget.uid)).value;
+    // A type without a position on the map (a workstation, a server) is still somewhere: in a room, on a plan.
+    final indoorsOnly = l != null && !l.locatable && inside != null && (inside.placed || inside.contents > 0);
+    if (l == null || (!l.locatable && !indoorsOnly)) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final pending = l.observations.where((o) => o.status == 'pending').length;
     final here = l.current;
@@ -164,13 +191,13 @@ class _LocationSectionState extends ConsumerState<LocationSection> {
         (shape: PlaceShape(role: 'position', points: [LatLng(here.latitude, here.longitude)]), colour: colour, value: 'position'),
     ];
     final all = [for (final s in shapes) ...s.shape.all];
-    final inside = ref.watch(indoorProvider(widget.uid)).value;
+    final gps = l.locatable;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SectionHeader('Location', trailing: l.layer),
       if (l.hidden)
         const ListTile(leading: Icon(Icons.lock_outline), title: Text('Its location is restricted.'))
       else ...[
-        if (all.isNotEmpty)
+        if (gps && all.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
             child: ClipRRect(
@@ -185,14 +212,14 @@ class _LocationSectionState extends ConsumerState<LocationSection> {
               ),
             ),
           ),
-        if (l.route != null)
+        if (gps && l.route != null)
           ListTile(
             key: const Key('asset-route'),
             dense: true,
             leading: const Icon(Icons.timeline),
             title: Text('Route${l.route!.length == null ? '' : ', ${_length(l.route!.length!)} long'}'),
           ),
-        if (l.outline != null)
+        if (gps && l.outline != null)
           ListTile(
             key: const Key('asset-outline'),
             dense: true,
@@ -203,7 +230,7 @@ class _LocationSectionState extends ConsumerState<LocationSection> {
               if (l.outline!.base != null && l.outline!.top != null) 'from ${l.outline!.base} m to ${l.outline!.top} m',
             ].join(', ')),
           ),
-        if (all.isNotEmpty)
+        if (gps && all.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Align(
@@ -219,7 +246,8 @@ class _LocationSectionState extends ConsumerState<LocationSection> {
               ),
             ),
           ),
-        ListTile(
+        if (gps)
+          ListTile(
           key: const Key('asset-location'),
           leading: Icon(here == null ? Icons.location_off_outlined : Icons.place_outlined),
           title: Text(here == null
@@ -252,16 +280,50 @@ class _LocationSectionState extends ConsumerState<LocationSection> {
               if (inside.levelName != null) inside.levelName!,
             ].join(', ')),
             subtitle: inside.chain.length > 1 ? Text('which is in ${inside.chain.skip(1).join(' → ')}') : null,
-            trailing: inside.plan == null
-                ? null
-                : IconButton(
-                    key: const Key('asset-show-plan'),
-                    tooltip: 'Show on the plan',
-                    icon: const Icon(Icons.layers_outlined),
-                    onPressed: () => context.push('/plan/${inside.plan!.uid}?asset=${widget.uid}'),
-                  ),
+            trailing: inside.placeUid == null ? null : const Icon(Icons.chevron_right),
+            // The room itself: what it is, what else is in it.
+            onTap: inside.placeUid == null ? null : () => context.push('/asset/${inside.placeUid}'),
           ),
-        if (inside != null && inside.plan == null && (inside.placed || here != null || l.maySet))
+        if (inside != null && (inside.placed || inside.contents > 0))
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(spacing: 8, runSpacing: 4, children: [
+              if (inside.plan != null)
+                OutlinedButton.icon(
+                  key: const Key('asset-show-plan'),
+                  onPressed: () => context.push('/plan/${inside.plan!.uid}?asset=${widget.uid}'),
+                  icon: const Icon(Icons.layers_outlined),
+                  label: const Text('On the plan'),
+                ),
+              OutlinedButton.icon(
+                key: const Key('asset-show-3d'),
+                onPressed: () => _open3d(inside),
+                icon: const Icon(Icons.view_in_ar_outlined),
+                label: const Text('In 3D'),
+              ),
+              if (inside.contents > 0)
+                OutlinedButton.icon(
+                  key: const Key('asset-contents'),
+                  onPressed: () => context.go(Uri(path: '/assets', queryParameters: {
+                    'inside': widget.uid,
+                    'in': ref.read(assetDetailProvider(widget.uid)).value?.name ?? 'it',
+                  }).toString()),
+                  icon: const Icon(Icons.inventory_2_outlined),
+                  label: Text('What is in it (${inside.contents})'),
+                ),
+              if (inside.placeUid != null)
+                OutlinedButton.icon(
+                  key: const Key('asset-same-place'),
+                  onPressed: () => context.go(Uri(path: '/assets', queryParameters: {
+                    'inside': inside.placeUid!,
+                    'in': inside.placeName ?? 'its room',
+                  }).toString()),
+                  icon: const Icon(Icons.manage_search),
+                  label: Text('Everything in ${inside.placeName ?? 'its room'}'),
+                ),
+            ]),
+          ),
+        if (gps && inside != null && inside.plan == null && (inside.placed || here != null || l.maySet))
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Align(
@@ -274,13 +336,14 @@ class _LocationSectionState extends ConsumerState<LocationSection> {
               ),
             ),
           ),
-        if (pending > 0)
+        if (gps && pending > 0)
           ListTile(
             dense: true,
             leading: Icon(Icons.pending_outlined, color: theme.colorScheme.tertiary),
             title: Text('$pending observation${pending == 1 ? '' : 's'} waiting for review'),
           ),
-        Padding(
+        if (gps)
+          Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Wrap(spacing: 8, runSpacing: 4, children: [
             // Pinned on a plan, its position comes from there: it is moved on the plan.

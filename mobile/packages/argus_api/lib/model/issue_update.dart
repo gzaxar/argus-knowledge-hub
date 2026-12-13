@@ -14,6 +14,7 @@ class IssueUpdate {
   /// Returns a new [IssueUpdate] instance.
   IssueUpdate({
     this.assetUid,
+    this.assignedGroupUid,
     this.assignee,
     this.attributes,
     this.description,
@@ -21,11 +22,14 @@ class IssueUpdate {
     this.labels = const [],
     this.priority,
     this.schemaUid,
+    this.serviceUid,
     this.state,
     this.title,
   });
 
   String? assetUid;
+
+  String? assignedGroupUid;
 
   String? assignee;
 
@@ -41,6 +45,8 @@ class IssueUpdate {
 
   String? schemaUid;
 
+  String? serviceUid;
+
   String? state;
 
   String? title;
@@ -48,6 +54,7 @@ class IssueUpdate {
   @override
   bool operator ==(Object other) => identical(this, other) || other is IssueUpdate &&
     other.assetUid == assetUid &&
+    other.assignedGroupUid == assignedGroupUid &&
     other.assignee == assignee &&
     other.attributes == attributes &&
     other.description == description &&
@@ -55,6 +62,7 @@ class IssueUpdate {
     _deepEquality.equals(other.labels, labels) &&
     other.priority == priority &&
     other.schemaUid == schemaUid &&
+    other.serviceUid == serviceUid &&
     other.state == state &&
     other.title == title;
 
@@ -62,6 +70,7 @@ class IssueUpdate {
   int get hashCode =>
     // ignore: unnecessary_parenthesis
     (assetUid == null ? 0 : assetUid!.hashCode) +
+    (assignedGroupUid == null ? 0 : assignedGroupUid!.hashCode) +
     (assignee == null ? 0 : assignee!.hashCode) +
     (attributes == null ? 0 : attributes!.hashCode) +
     (description == null ? 0 : description!.hashCode) +
@@ -69,11 +78,12 @@ class IssueUpdate {
     (labels == null ? 0 : labels!.hashCode) +
     (priority == null ? 0 : priority!.hashCode) +
     (schemaUid == null ? 0 : schemaUid!.hashCode) +
+    (serviceUid == null ? 0 : serviceUid!.hashCode) +
     (state == null ? 0 : state!.hashCode) +
     (title == null ? 0 : title!.hashCode);
 
   @override
-  String toString() => 'IssueUpdate[assetUid=$assetUid, assignee=$assignee, attributes=$attributes, description=$description, dueDate=$dueDate, labels=$labels, priority=$priority, schemaUid=$schemaUid, state=$state, title=$title]';
+  String toString() => 'IssueUpdate[assetUid=$assetUid, assignedGroupUid=$assignedGroupUid, assignee=$assignee, attributes=$attributes, description=$description, dueDate=$dueDate, labels=$labels, priority=$priority, schemaUid=$schemaUid, serviceUid=$serviceUid, state=$state, title=$title]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
@@ -81,6 +91,11 @@ class IssueUpdate {
       json[r'asset_uid'] = this.assetUid;
     } else {
       json[r'asset_uid'] = null;
+    }
+    if (this.assignedGroupUid != null) {
+      json[r'assigned_group_uid'] = this.assignedGroupUid;
+    } else {
+      json[r'assigned_group_uid'] = null;
     }
     if (this.assignee != null) {
       json[r'assignee'] = this.assignee;
@@ -117,6 +132,11 @@ class IssueUpdate {
     } else {
       json[r'schema_uid'] = null;
     }
+    if (this.serviceUid != null) {
+      json[r'service_uid'] = this.serviceUid;
+    } else {
+      json[r'service_uid'] = null;
+    }
     if (this.state != null) {
       json[r'state'] = this.state;
     } else {
@@ -150,6 +170,7 @@ class IssueUpdate {
 
       return IssueUpdate(
         assetUid: mapValueOfType<String>(json, r'asset_uid'),
+        assignedGroupUid: mapValueOfType<String>(json, r'assigned_group_uid'),
         assignee: mapValueOfType<String>(json, r'assignee'),
         attributes: mapValueOfType<Object>(json, r'attributes'),
         description: mapValueOfType<String>(json, r'description'),
@@ -159,6 +180,7 @@ class IssueUpdate {
             : const [],
         priority: mapValueOfType<String>(json, r'priority'),
         schemaUid: mapValueOfType<String>(json, r'schema_uid'),
+        serviceUid: mapValueOfType<String>(json, r'service_uid'),
         state: mapValueOfType<String>(json, r'state'),
         title: mapValueOfType<String>(json, r'title'),
       );

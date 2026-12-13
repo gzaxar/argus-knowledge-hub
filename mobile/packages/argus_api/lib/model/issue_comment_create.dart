@@ -13,10 +13,13 @@ part of openapi.api;
 class IssueCommentCreate {
   /// Returns a new [IssueCommentCreate] instance.
   IssueCommentCreate({
+    this.audience,
     this.author,
     required this.body,
     required this.uid,
   });
+
+  IssueCommentCreateAudienceEnum? audience;
 
   String? author;
 
@@ -26,6 +29,7 @@ class IssueCommentCreate {
 
   @override
   bool operator ==(Object other) => identical(this, other) || other is IssueCommentCreate &&
+    other.audience == audience &&
     other.author == author &&
     other.body == body &&
     other.uid == uid;
@@ -33,15 +37,21 @@ class IssueCommentCreate {
   @override
   int get hashCode =>
     // ignore: unnecessary_parenthesis
+    (audience == null ? 0 : audience!.hashCode) +
     (author == null ? 0 : author!.hashCode) +
     (body.hashCode) +
     (uid.hashCode);
 
   @override
-  String toString() => 'IssueCommentCreate[author=$author, body=$body, uid=$uid]';
+  String toString() => 'IssueCommentCreate[audience=$audience, author=$author, body=$body, uid=$uid]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
+    if (this.audience != null) {
+      json[r'audience'] = this.audience;
+    } else {
+      json[r'audience'] = null;
+    }
     if (this.author != null) {
       json[r'author'] = this.author;
     } else {
@@ -71,6 +81,7 @@ class IssueCommentCreate {
       }());
 
       return IssueCommentCreate(
+        audience: IssueCommentCreateAudienceEnum.fromJson(json[r'audience']),
         author: mapValueOfType<String>(json, r'author'),
         body: mapValueOfType<String>(json, r'body')!,
         uid: mapValueOfType<String>(json, r'uid')!,
@@ -125,4 +136,78 @@ class IssueCommentCreate {
     'uid',
   };
 }
+
+
+class IssueCommentCreateAudienceEnum {
+  /// Instantiate a new enum with the provided [value].
+  const IssueCommentCreateAudienceEnum._(this.value);
+
+  /// The underlying value of this enum member.
+  final String value;
+
+  @override
+  String toString() => value;
+
+  String toJson() => value;
+
+  static const internal = IssueCommentCreateAudienceEnum._(r'internal');
+  static const requester = IssueCommentCreateAudienceEnum._(r'requester');
+
+  /// List of all possible values in this [enum][IssueCommentCreateAudienceEnum].
+  static const values = <IssueCommentCreateAudienceEnum>[
+    internal,
+    requester,
+  ];
+
+  static IssueCommentCreateAudienceEnum? fromJson(dynamic value) => IssueCommentCreateAudienceEnumTypeTransformer().decode(value);
+
+  static List<IssueCommentCreateAudienceEnum> listFromJson(dynamic json, {bool growable = false,}) {
+    final result = <IssueCommentCreateAudienceEnum>[];
+    if (json is List && json.isNotEmpty) {
+      for (final row in json) {
+        final value = IssueCommentCreateAudienceEnum.fromJson(row);
+        if (value != null) {
+          result.add(value);
+        }
+      }
+    }
+    return result.toList(growable: growable);
+  }
+}
+
+/// Transformation class that can [encode] an instance of [IssueCommentCreateAudienceEnum] to String,
+/// and [decode] dynamic data back to [IssueCommentCreateAudienceEnum].
+class IssueCommentCreateAudienceEnumTypeTransformer {
+  factory IssueCommentCreateAudienceEnumTypeTransformer() => _instance ??= const IssueCommentCreateAudienceEnumTypeTransformer._();
+
+  const IssueCommentCreateAudienceEnumTypeTransformer._();
+
+  String encode(IssueCommentCreateAudienceEnum data) => data.value;
+
+  /// Decodes a [dynamic value][data] to a IssueCommentCreateAudienceEnum.
+  ///
+  /// If [allowNull] is true and the [dynamic value][data] cannot be decoded successfully,
+  /// then null is returned. However, if [allowNull] is false and the [dynamic value][data]
+  /// cannot be decoded successfully, then an [UnimplementedError] is thrown.
+  ///
+  /// The [allowNull] is very handy when an API changes and a new enum value is added or removed,
+  /// and users are still using an old app with the old code.
+  IssueCommentCreateAudienceEnum? decode(dynamic data, {bool allowNull = true}) {
+    if (data != null) {
+      switch (data) {
+        case r'internal': return IssueCommentCreateAudienceEnum.internal;
+        case r'requester': return IssueCommentCreateAudienceEnum.requester;
+        default:
+          if (!allowNull) {
+            throw ArgumentError('Unknown enum value to decode: $data');
+          }
+      }
+    }
+    return null;
+  }
+
+  /// Singleton [IssueCommentCreateAudienceEnumTypeTransformer] instance.
+  static IssueCommentCreateAudienceEnumTypeTransformer? _instance;
+}
+
 

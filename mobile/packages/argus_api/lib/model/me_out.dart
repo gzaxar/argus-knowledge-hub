@@ -13,6 +13,7 @@ part of openapi.api;
 class MeOut {
   /// Returns a new [MeOut] instance.
   MeOut({
+    this.administeredSites = const [],
     required this.authType,
     this.catalogueMaintainer = false,
     this.email,
@@ -21,6 +22,8 @@ class MeOut {
     this.userId,
     this.workspaceId,
   });
+
+  List<SiteRef> administeredSites;
 
   MeOutAuthTypeEnum authType;
 
@@ -38,6 +41,7 @@ class MeOut {
 
   @override
   bool operator ==(Object other) => identical(this, other) || other is MeOut &&
+    _deepEquality.equals(other.administeredSites, administeredSites) &&
     other.authType == authType &&
     other.catalogueMaintainer == catalogueMaintainer &&
     other.email == email &&
@@ -49,6 +53,7 @@ class MeOut {
   @override
   int get hashCode =>
     // ignore: unnecessary_parenthesis
+    (administeredSites.hashCode) +
     (authType.hashCode) +
     (catalogueMaintainer.hashCode) +
     (email == null ? 0 : email!.hashCode) +
@@ -58,10 +63,11 @@ class MeOut {
     (workspaceId == null ? 0 : workspaceId!.hashCode);
 
   @override
-  String toString() => 'MeOut[authType=$authType, catalogueMaintainer=$catalogueMaintainer, email=$email, isAdmin=$isAdmin, name=$name, userId=$userId, workspaceId=$workspaceId]';
+  String toString() => 'MeOut[administeredSites=$administeredSites, authType=$authType, catalogueMaintainer=$catalogueMaintainer, email=$email, isAdmin=$isAdmin, name=$name, userId=$userId, workspaceId=$workspaceId]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
+      json[r'administered_sites'] = this.administeredSites;
       json[r'auth_type'] = this.authType;
       json[r'catalogue_maintainer'] = this.catalogueMaintainer;
     if (this.email != null) {
@@ -107,6 +113,7 @@ class MeOut {
       }());
 
       return MeOut(
+        administeredSites: SiteRef.listFromJson(json[r'administered_sites']),
         authType: MeOutAuthTypeEnum.fromJson(json[r'auth_type'])!,
         catalogueMaintainer: mapValueOfType<bool>(json, r'catalogue_maintainer') ?? false,
         email: mapValueOfType<String>(json, r'email'),

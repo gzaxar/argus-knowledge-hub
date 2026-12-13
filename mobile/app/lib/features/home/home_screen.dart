@@ -279,8 +279,8 @@ class _Kpis extends StatelessWidget {
             alert: (c.withoutAsset ?? 0) > 0 ? Colors.amber.shade800 : null),
       ],
       if (c.inReview != null) ...[
-        _Kpi(label: 'Awaiting approval', value: c.inReview!, hint: 'revisions in review', to: '/documents'),
-        _Kpi(label: 'Reviews overdue', value: c.reviewOverdue.length, hint: 'past review date', to: '/documents',
+        _Kpi(label: 'Awaiting approval', value: c.inReview!, hint: 'revisions in review', to: '/documents?status=in_review'),
+        _Kpi(label: 'Reviews overdue', value: c.reviewOverdue.length, hint: 'past review date', to: '/documents?status=overdue',
             alert: c.reviewOverdue.isNotEmpty ? error : null),
       ],
       if (c.assets != null) _Kpi(label: 'Assets', value: c.assets!, hint: 'in this workspace'),

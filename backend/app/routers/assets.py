@@ -105,6 +105,8 @@ def list_assets(
     include_retired: bool = Query(False, description="A page also holds retired and merged records."),
     places: bool = Query(False, description="Only places: Location and every type below it (a building, a room, an "
                                             "area, a rack) — to choose where something is."),
+    inside: Optional[str] = Query(None, description="Only records placed inside this place, however deep (in its "
+                                                    "rooms, their racks…)."),
     workspace_id: str = Depends(require_permission("read")),
     grants=Depends(get_grants),
     db: Session = Depends(get_db),
@@ -119,6 +121,9 @@ def list_assets(
     if places:
         from app.services.sites import place_types
         stmt = stmt.where(Asset.schema_uid.in_(place_types(db)))
+    if inside:
+        from app.services.indoor import within
+        stmt = stmt.where(Asset.uid.in_(within(db, inside) or {""}))
     if q and q.strip():
         from app.services.identifiers import text_clause
         stmt = stmt.where(text_clause(db, grants, q))

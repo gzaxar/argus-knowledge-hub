@@ -20,6 +20,8 @@ class DocumentOut {
     this.currentRevisionUid,
     this.documentTypeUid,
     this.isGlobal = false,
+    this.latestRevision,
+    this.nextReviewDue,
     this.ownerUserId,
     this.responsibleServiceAssetUid,
     this.retentionClass = '5y',
@@ -45,6 +47,10 @@ class DocumentOut {
   String? documentTypeUid;
 
   bool isGlobal;
+
+  LatestRevisionOut? latestRevision;
+
+  DateTime? nextReviewDue;
 
   String? ownerUserId;
 
@@ -75,6 +81,8 @@ class DocumentOut {
     other.currentRevisionUid == currentRevisionUid &&
     other.documentTypeUid == documentTypeUid &&
     other.isGlobal == isGlobal &&
+    other.latestRevision == latestRevision &&
+    other.nextReviewDue == nextReviewDue &&
     other.ownerUserId == ownerUserId &&
     other.responsibleServiceAssetUid == responsibleServiceAssetUid &&
     other.retentionClass == retentionClass &&
@@ -96,6 +104,8 @@ class DocumentOut {
     (currentRevisionUid == null ? 0 : currentRevisionUid!.hashCode) +
     (documentTypeUid == null ? 0 : documentTypeUid!.hashCode) +
     (isGlobal.hashCode) +
+    (latestRevision == null ? 0 : latestRevision!.hashCode) +
+    (nextReviewDue == null ? 0 : nextReviewDue!.hashCode) +
     (ownerUserId == null ? 0 : ownerUserId!.hashCode) +
     (responsibleServiceAssetUid == null ? 0 : responsibleServiceAssetUid!.hashCode) +
     (retentionClass.hashCode) +
@@ -108,7 +118,7 @@ class DocumentOut {
     (workspaceId.hashCode);
 
   @override
-  String toString() => 'DocumentOut[authorityLevel=$authorityLevel, code=$code, confidentiality=$confidentiality, createdAt=$createdAt, currentRevisionUid=$currentRevisionUid, documentTypeUid=$documentTypeUid, isGlobal=$isGlobal, ownerUserId=$ownerUserId, responsibleServiceAssetUid=$responsibleServiceAssetUid, retentionClass=$retentionClass, retiredAt=$retiredAt, source_=$source_, supersededByUid=$supersededByUid, title=$title, uid=$uid, updatedAt=$updatedAt, workspaceId=$workspaceId]';
+  String toString() => 'DocumentOut[authorityLevel=$authorityLevel, code=$code, confidentiality=$confidentiality, createdAt=$createdAt, currentRevisionUid=$currentRevisionUid, documentTypeUid=$documentTypeUid, isGlobal=$isGlobal, latestRevision=$latestRevision, nextReviewDue=$nextReviewDue, ownerUserId=$ownerUserId, responsibleServiceAssetUid=$responsibleServiceAssetUid, retentionClass=$retentionClass, retiredAt=$retiredAt, source_=$source_, supersededByUid=$supersededByUid, title=$title, uid=$uid, updatedAt=$updatedAt, workspaceId=$workspaceId]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
@@ -127,6 +137,16 @@ class DocumentOut {
       json[r'document_type_uid'] = null;
     }
       json[r'is_global'] = this.isGlobal;
+    if (this.latestRevision != null) {
+      json[r'latest_revision'] = this.latestRevision;
+    } else {
+      json[r'latest_revision'] = null;
+    }
+    if (this.nextReviewDue != null) {
+      json[r'next_review_due'] = _dateFormatter.format(this.nextReviewDue!.toUtc());
+    } else {
+      json[r'next_review_due'] = null;
+    }
     if (this.ownerUserId != null) {
       json[r'owner_user_id'] = this.ownerUserId;
     } else {
@@ -182,6 +202,8 @@ class DocumentOut {
         currentRevisionUid: mapValueOfType<String>(json, r'current_revision_uid'),
         documentTypeUid: mapValueOfType<String>(json, r'document_type_uid'),
         isGlobal: mapValueOfType<bool>(json, r'is_global') ?? false,
+        latestRevision: LatestRevisionOut.fromJson(json[r'latest_revision']),
+        nextReviewDue: mapDateTime(json, r'next_review_due', r''),
         ownerUserId: mapValueOfType<String>(json, r'owner_user_id'),
         responsibleServiceAssetUid: mapValueOfType<String>(json, r'responsible_service_asset_uid'),
         retentionClass: mapValueOfType<String>(json, r'retention_class') ?? '5y',

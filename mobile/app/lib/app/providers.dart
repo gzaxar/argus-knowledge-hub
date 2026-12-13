@@ -557,6 +557,12 @@ final documentListProvider = FutureProvider.autoDispose<List<DocumentListItem>>(
   return ref.watch(documentRepositoryProvider).list();
 });
 
+/// The documents whose text matches a search (the title and code are matched on the device).
+final documentTextSearchProvider = FutureProvider.autoDispose.family<Set<String>, String>((ref, q) {
+  ref.watch(workspaceIdProvider);
+  return ref.watch(documentRepositoryProvider).searchText(q);
+});
+
 final revisionAttachmentsProvider =
     FutureProvider.autoDispose.family<List<AttachmentInfo>, (String, String)>((ref, key) {
   ref.watch(workspaceIdProvider);

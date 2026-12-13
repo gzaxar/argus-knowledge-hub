@@ -116,6 +116,11 @@ class AppConfig {
   /// The privacy policy: a public page on the web app's host (webapp/public/privacy.html), as the stores require.
   Uri get privacyPolicy => Uri.https(linkHost.isNotEmpty ? linkHost : Uri.parse(apiBase).host, '/privacy.html');
 
+  /// A page of the web app: on the link host, else the API's host (they are served together).
+  Uri webLink(String path, [Map<String, String>? query]) => Uri.https(
+      linkHost.isNotEmpty && linkHost != 'localhost' ? linkHost : Uri.parse(apiBase).host, path,
+      query == null || query.isEmpty ? null : query);
+
   bool get allowsDeveloperToken => environment != 'production';
 
   /// Google as the identity provider (OIDC_ISSUER=https://accounts.google.com) rather than

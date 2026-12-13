@@ -22,4 +22,15 @@ void main() {
     await r.tap('cockpit-open-tickets');
     expect(find.byKey(const Key('tickets-list')), findsOneWidget);
   });
+
+  testWidgets("the cockpit's Awaiting approval opens the documents in review, not all of them", (tester) async {
+    final r = await start(tester, prepare: (s) => s.serveOverview = true);
+    await tester.tap(find.text('Awaiting approval'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('documents-list')), findsOneWidget);
+    expect(find.text('Ion pump bake-out'), findsOneWidget);
+    expect(find.text('Ion pump replacement'), findsNothing);
+    expect(tester.widget<ChoiceChip>(find.byKey(const Key('documents-status-in_review'))).selected, isTrue);
+    r.toString();
+  });
 }

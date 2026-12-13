@@ -407,12 +407,24 @@ class DocumentListItem {
     this.retired = false,
     this.shared = false,
     this.workspaceId,
+    this.state,
+    this.reviewDue,
   });
 
   final String uid;
   final String code;
   final String title;
   final bool published;
+  /// Where it stands in its review, as the web's board: draft, in_review, approved, published or retired.
+  final String? state;
+  /// When its published revision is due for review.
+  final DateTime? reviewDue;
+
+  bool get reviewOverdue {
+    if (reviewDue == null) return false;
+    final now = DateTime.now();
+    return reviewDue!.isBefore(DateTime(now.year, now.month, now.day));
+  }
   /// Readable in every workspace; [workspaceId] is the one it belongs to (and the only one that edits it).
   final bool shared;
   final String? workspaceId;

@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
@@ -131,6 +131,9 @@ def _validate_revision_attributes(
 @router.get("", response_model=list[DocumentOut])
 def list_documents(
     document_type_uid: Optional[str] = None,
+    q: Optional[str] = Query(None, max_length=200,
+                             description="Only documents with every word of this in their title, code or text "
+                                         "(the published revision's, else the newest), ignoring case."),
     workspace_id: str = Depends(require_permission("read", resource="documents")),
     db: Session = Depends(get_db),
 ):
@@ -145,6 +148,13 @@ def list_documents(
     )
     if document_type_uid:
         stmt = stmt.where(Document.document_type_uid == document_type_uid)
+    for word in (q or "").split()[:8]:
+        like = f"%{word}%"
+        # The text a reader sees: the published revision's; for a document not published yet, its revisions'.
+        in_text = select(DocumentRevision.uid).where(
+            DocumentRevision.document_uid == Document.uid, DocumentRevision.body_markdown.ilike(like),
+            or_(DocumentRevision.uid == Document.current_revision_uid, Document.current_revision_uid.is_(None)))
+        stmt = stmt.where(or_(Document.title.ilike(like), Document.code.ilike(like), in_text.exists()))
     docs = db.scalars(stmt).all()
     # Each document's newest revision, in one query: where it stands in its review.
     latest: dict[str, DocumentRevision] = {}
@@ -156,12 +166,16 @@ def list_documents(
             newest, and_(DocumentRevision.document_uid == newest.c.document_uid,
                          DocumentRevision.revision_number == newest.c.n)))
         latest = {r.document_uid: r for r in rows}
+    current = [d.current_revision_uid for d in docs if d.current_revision_uid]
+    due = {u: when for u, when in db.execute(select(DocumentRevision.uid, DocumentRevision.next_review_due)
+                                             .where(DocumentRevision.uid.in_(current))).all()} if current else {}
     out = []
     for d in docs:
         item = DocumentOut.model_validate(d)
         r = latest.get(d.uid)
         if r is not None:
             item.latest_revision = LatestRevisionOut.model_validate(r, from_attributes=True)
+        item.next_review_due = due.get(d.current_revision_uid)
         out.append(item)
     return out
 

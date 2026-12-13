@@ -563,6 +563,22 @@ def containers(db: Session, asset_uid: str, depth: int = 8) -> list[Asset]:
     return out
 
 
+def within(db: Session, place_uid: str, depth: int = 8, limit: int = 20000) -> set[str]:
+    """Every record inside a place, however deep: what is in its rooms, in their racks… (not the place itself)."""
+    found: set[str] = set()
+    frontier = {place_uid}
+    for _ in range(depth):
+        rows = set(db.scalars(select(IndoorPlacement.asset_uid).where(
+            IndoorPlacement.place_uid.in_(frontier), IndoorPlacement.state == "confirmed")))
+        frontier = rows - found - {place_uid}
+        if not frontier:
+            break
+        found |= frontier
+        if len(found) >= limit:
+            break
+    return found
+
+
 def placed_in(db: Session, place_uid: str, limit: int = 1000) -> list[tuple[Asset, IndoorPlacement]]:
     return list(db.execute(select(Asset, IndoorPlacement).join(IndoorPlacement, IndoorPlacement.asset_uid == Asset.uid)
                            .where(IndoorPlacement.place_uid == place_uid, IndoorPlacement.state == "confirmed",

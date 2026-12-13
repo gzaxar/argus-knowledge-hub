@@ -380,13 +380,19 @@ class IssuesApi {
   ///
   /// * [String] schemaUid:
   ///
+  /// * [String] serviceUid:
+  ///   Only the requests filed under this portal service
+  ///
+  /// * [String] assignedGroupUid:
+  ///   Only the tickets in this team's queue
+  ///
   /// * [bool] mine:
   ///   Only the open tickets assigned to the caller (the field client's prefetch)
   ///
   /// * [String] authorization:
   ///
   /// * [String] xWorkspaceId:
-  Future<Response> listIssuesWithHttpInfo({ String? schemaUid, bool? mine, String? authorization, String? xWorkspaceId, }) async {
+  Future<Response> listIssuesWithHttpInfo({ String? schemaUid, String? serviceUid, String? assignedGroupUid, bool? mine, String? authorization, String? xWorkspaceId, }) async {
     // ignore: prefer_const_declarations
     final path = r'/v1/issues';
 
@@ -399,6 +405,12 @@ class IssuesApi {
 
     if (schemaUid != null) {
       queryParams.addAll(_queryParams('', 'schema_uid', schemaUid));
+    }
+    if (serviceUid != null) {
+      queryParams.addAll(_queryParams('', 'service_uid', serviceUid));
+    }
+    if (assignedGroupUid != null) {
+      queryParams.addAll(_queryParams('', 'assigned_group_uid', assignedGroupUid));
     }
     if (mine != null) {
       queryParams.addAll(_queryParams('', 'mine', mine));
@@ -431,14 +443,20 @@ class IssuesApi {
   ///
   /// * [String] schemaUid:
   ///
+  /// * [String] serviceUid:
+  ///   Only the requests filed under this portal service
+  ///
+  /// * [String] assignedGroupUid:
+  ///   Only the tickets in this team's queue
+  ///
   /// * [bool] mine:
   ///   Only the open tickets assigned to the caller (the field client's prefetch)
   ///
   /// * [String] authorization:
   ///
   /// * [String] xWorkspaceId:
-  Future<List<IssueOut>?> listIssues({ String? schemaUid, bool? mine, String? authorization, String? xWorkspaceId, }) async {
-    final response = await listIssuesWithHttpInfo( schemaUid: schemaUid, mine: mine, authorization: authorization, xWorkspaceId: xWorkspaceId, );
+  Future<List<IssueOut>?> listIssues({ String? schemaUid, String? serviceUid, String? assignedGroupUid, bool? mine, String? authorization, String? xWorkspaceId, }) async {
+    final response = await listIssuesWithHttpInfo( schemaUid: schemaUid, serviceUid: serviceUid, assignedGroupUid: assignedGroupUid, mine: mine, authorization: authorization, xWorkspaceId: xWorkspaceId, );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }

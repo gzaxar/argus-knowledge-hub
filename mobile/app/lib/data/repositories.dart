@@ -406,9 +406,17 @@ class DocumentRepository {
                 retired: m['retired_at'] != null,
                 shared: m['is_global'] == true,
                 workspaceId: m['workspace_id']?.toString(),
+                state: boardState(m),
+                reviewDue: _date(m['next_review_due']),
               ))
           .toList()
         ..sort((a, b) => (b.updatedAt ?? DateTime(0)).compareTo(a.updatedAt ?? DateTime(0)));
+
+  /// The documents whose title, code or text holds every word of [q] (the server reads their text).
+  Future<Set<String>> searchText(String q) async => {
+        for (final m in _list(await _api.json((c) => _api.documents(c).listDocumentsWithHttpInfo(q: q))).map(_map))
+          m['uid'].toString(),
+      };
 
   /// Writes a new document; its text becomes the first revision, a draft. [assetUid], when given, is the
   /// record it describes — the same relation the web's "Write a document" from an asset makes.
@@ -527,4 +535,15 @@ class CockpitRepository {
       assets: (assets?['own'] as num?)?.toInt(),
     );
   }
+}
+
+/// A document's column on the board (webapp lib/documentBoard.ts boardColumn): its newest revision's state, a
+/// superseded one counting as published.
+String boardState(Map<String, Object?> m) {
+  if (m['retired_at'] != null) return 'retired';
+  final latest = m['latest_revision'];
+  final state = latest is Map ? latest['state']?.toString() : null;
+  if (state == null) return m['current_revision_uid'] != null ? 'published' : 'draft';
+  if (state == 'superseded') return 'published';
+  return state;
 }
