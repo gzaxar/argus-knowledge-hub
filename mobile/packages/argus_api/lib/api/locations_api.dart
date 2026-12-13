@@ -94,7 +94,7 @@ class LocationsApi {
 
   /// Get Location
   ///
-  /// The record's approved location (or none), whether its type may have one and on which map layer, the history of its approved locations, and the field observations of it.
+  /// The record's approved location (or none), whether its type may have one and on which map layer, whether this person may set it (`may_set`), the history of its approved locations, and the field observations of it.
   ///
   /// Note: This method returns the HTTP [Response].
   ///
@@ -140,7 +140,7 @@ class LocationsApi {
 
   /// Get Location
   ///
-  /// The record's approved location (or none), whether its type may have one and on which map layer, the history of its approved locations, and the field observations of it.
+  /// The record's approved location (or none), whether its type may have one and on which map layer, whether this person may set it (`may_set`), the history of its approved locations, and the field observations of it.
   ///
   /// Parameters:
   ///

@@ -141,6 +141,10 @@ def test_floors_plans_and_equipment_placed_on_them(world):
     on_plan = client.get(f"/v1/plans/{plan['uid']}", headers=h).json()["placed"]
     assert [(p["uid"], p["x"], p["y"]) for p in on_plan] == [(world["pump"], 250, 125)]
     assert [c["uid"] for c in client.get(f"/v1/assets/{room}/indoors", headers=h).json()["contents"]] == [world["pump"]]
+    # The list, by where things are: whatever is inside the building, however deep; only the pump in the room.
+    inside = lambda uid: {a["uid"] for a in client.get(f"/v1/assets?inside={uid}&limit=50", headers=h).json()}
+    assert inside(building) == {hall, room, world["pump"]} and inside(room) == {world["pump"]}
+    assert inside(world["pump"]) == set()
     ctx = client.get(f"/v1/assets/{world['pump']}/location/context", headers=h).json()
     assert {(i["uid"], i["role"]) for i in ctx["within"]} >= {(room, "indoors"), (hall, "indoors"), (building, "indoors")}
     assert (world["pump"], "indoors") in {(i["uid"], i["role"]) for i in

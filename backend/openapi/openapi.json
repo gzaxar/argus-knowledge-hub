@@ -4271,6 +4271,18 @@
               }
             ]
           },
+          "next_review_due": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Review Due"
+          },
           "owner_user_id": {
             "anyOf": [
               {
@@ -27566,6 +27578,24 @@
             }
           },
           {
+            "description": "Only records placed inside this place, however deep (in its rooms, their racks…).",
+            "in": "query",
+            "name": "inside",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only records placed inside this place, however deep (in its rooms, their racks…).",
+              "title": "Inside"
+            }
+          },
+          {
             "in": "header",
             "name": "authorization",
             "required": false,
@@ -41417,6 +41447,25 @@
                 }
               ],
               "title": "Document Type Uid"
+            }
+          },
+          {
+            "description": "Only documents with every word of this in their title, code or text (the published revision's, else the newest), ignoring case.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only documents with every word of this in their title, code or text (the published revision's, else the newest), ignoring case.",
+              "title": "Q"
             }
           },
           {

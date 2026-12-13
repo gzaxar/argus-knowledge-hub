@@ -18,7 +18,7 @@ class AssetsApi {
 
   /// Asset Type Counts
   ///
-  /// How many visible, not deleted records each type has (its own, not its subtypes'): what a type tree shows beside each type.
+  /// How many visible records in use (not deleted, retired or merged) each type has (its own, not its subtypes'): what a type tree shows beside each type.
   ///
   /// Note: This method returns the HTTP [Response].
   ///
@@ -61,7 +61,7 @@ class AssetsApi {
 
   /// Asset Type Counts
   ///
-  /// How many visible, not deleted records each type has (its own, not its subtypes'): what a type tree shows beside each type.
+  /// How many visible records in use (not deleted, retired or merged) each type has (its own, not its subtypes'): what a type tree shows beside each type.
   ///
   /// Parameters:
   ///
@@ -237,14 +237,23 @@ class AssetsApi {
   /// * [String] order:
   ///
   /// * [int] limit:
-  ///   A page of at most this many, with the total in X-Total-Count. Without it, every record (and deleted ones are not left out).
+  ///   A page of at most this many, with the total in X-Total-Count. Without it, every record (deleted and retired ones are not left out).
   ///
   /// * [int] offset:
+  ///
+  /// * [bool] includeRetired:
+  ///   A page also holds retired and merged records.
+  ///
+  /// * [bool] places:
+  ///   Only places: Location and every type below it (a building, a room, an area, a rack) — to choose where something is.
+  ///
+  /// * [String] inside:
+  ///   Only records placed inside this place, however deep (in its rooms, their racks…).
   ///
   /// * [String] authorization:
   ///
   /// * [String] xWorkspaceId:
-  Future<Response> listAssetsWithHttpInfo({ String? schemaUid, bool? includeSubtypes, String? q, String? sort, String? order, int? limit, int? offset, String? authorization, String? xWorkspaceId, }) async {
+  Future<Response> listAssetsWithHttpInfo({ String? schemaUid, bool? includeSubtypes, String? q, String? sort, String? order, int? limit, int? offset, bool? includeRetired, bool? places, String? inside, String? authorization, String? xWorkspaceId, }) async {
     // ignore: prefer_const_declarations
     final path = r'/v1/assets';
 
@@ -275,6 +284,15 @@ class AssetsApi {
     }
     if (offset != null) {
       queryParams.addAll(_queryParams('', 'offset', offset));
+    }
+    if (includeRetired != null) {
+      queryParams.addAll(_queryParams('', 'include_retired', includeRetired));
+    }
+    if (places != null) {
+      queryParams.addAll(_queryParams('', 'places', places));
+    }
+    if (inside != null) {
+      queryParams.addAll(_queryParams('', 'inside', inside));
     }
 
     if (authorization != null) {
@@ -315,15 +333,24 @@ class AssetsApi {
   /// * [String] order:
   ///
   /// * [int] limit:
-  ///   A page of at most this many, with the total in X-Total-Count. Without it, every record (and deleted ones are not left out).
+  ///   A page of at most this many, with the total in X-Total-Count. Without it, every record (deleted and retired ones are not left out).
   ///
   /// * [int] offset:
+  ///
+  /// * [bool] includeRetired:
+  ///   A page also holds retired and merged records.
+  ///
+  /// * [bool] places:
+  ///   Only places: Location and every type below it (a building, a room, an area, a rack) — to choose where something is.
+  ///
+  /// * [String] inside:
+  ///   Only records placed inside this place, however deep (in its rooms, their racks…).
   ///
   /// * [String] authorization:
   ///
   /// * [String] xWorkspaceId:
-  Future<List<AssetOut>?> listAssets({ String? schemaUid, bool? includeSubtypes, String? q, String? sort, String? order, int? limit, int? offset, String? authorization, String? xWorkspaceId, }) async {
-    final response = await listAssetsWithHttpInfo( schemaUid: schemaUid, includeSubtypes: includeSubtypes, q: q, sort: sort, order: order, limit: limit, offset: offset, authorization: authorization, xWorkspaceId: xWorkspaceId, );
+  Future<List<AssetOut>?> listAssets({ String? schemaUid, bool? includeSubtypes, String? q, String? sort, String? order, int? limit, int? offset, bool? includeRetired, bool? places, String? inside, String? authorization, String? xWorkspaceId, }) async {
+    final response = await listAssetsWithHttpInfo( schemaUid: schemaUid, includeSubtypes: includeSubtypes, q: q, sort: sort, order: order, limit: limit, offset: offset, includeRetired: includeRetired, places: places, inside: inside, authorization: authorization, xWorkspaceId: xWorkspaceId, );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }

@@ -12,9 +12,14 @@ import '../../widgets/type_tree.dart';
 import '../shell/app_shell.dart';
 
 /// The workspace's equipment, a page at a time: searched by key or name, narrowed to a type and everything
-/// below it, sorted by name or by when it was created or last changed.
+/// below it, or to what is in a place (a building, a room, a rack — however deep), sorted by name or by when it
+/// was created or last changed.
 class AssetListScreen extends ConsumerStatefulWidget {
-  const AssetListScreen({super.key});
+  const AssetListScreen({super.key, this.inside, this.insideName});
+
+  /// Opened on what is in this place (from a record's "Everything in …").
+  final String? inside;
+  final String? insideName;
 
   @override
   ConsumerState<AssetListScreen> createState() => _AssetListScreenState();
@@ -26,6 +31,8 @@ class _AssetListScreenState extends ConsumerState<AssetListScreen> {
   Timer? _typing;
   String _q = '';
   String? _type;
+  late ({String uid, String name})? _place =
+      widget.inside == null ? null : (uid: widget.inside!, name: widget.insideName ?? 'the place');
   ListOrder _order = const ListOrder(SortBy.name);
   int _total = 0;
   bool _loading = false;
@@ -39,6 +46,28 @@ class _AssetListScreenState extends ConsumerState<AssetListScreen> {
       if (_scroll.position.extentAfter < 400) _more();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _reload());
+  }
+
+  @override
+  void didUpdateWidget(AssetListScreen old) {
+    super.didUpdateWidget(old);
+    if (widget.inside != old.inside) {
+      _place = widget.inside == null ? null : (uid: widget.inside!, name: widget.insideName ?? 'the place');
+      _reload();
+    }
+  }
+
+  Future<void> _choosePlace() async {
+    final chosen = await showModalBottomSheet<({String uid, String name})>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => const _PlacePicker(),
+    );
+    if (chosen != null) {
+      _place = chosen;
+      _reload();
+    }
   }
 
   @override
@@ -66,7 +95,7 @@ class _AssetListScreenState extends ConsumerState<AssetListScreen> {
     try {
       final page = await ref
           .read(browseRepositoryProvider)
-          .assets(schemaUid: _type, q: _q, order: _order, offset: _rows.length);
+          .assets(schemaUid: _type, q: _q, order: _order, offset: _rows.length, inside: _place?.uid);
       if (!mounted || generation != _generation) return;
       setState(() {
         _rows.addAll(page.rows);
@@ -149,6 +178,26 @@ class _AssetListScreenState extends ConsumerState<AssetListScreen> {
               ),
             ),
             const SizedBox(width: 8),
+            Flexible(
+              child: _place == null
+                  ? TextButton.icon(
+                      key: const Key('assets-where'),
+                      onPressed: _choosePlace,
+                      icon: const Icon(Icons.place_outlined, size: 18),
+                      label: const Text('Anywhere'),
+                    )
+                  : InputChip(
+                      key: const Key('assets-where'),
+                      avatar: const Icon(Icons.place_outlined, size: 18),
+                      label: Text('In ${_place!.name}', overflow: TextOverflow.ellipsis),
+                      onPressed: _choosePlace,
+                      onDeleted: () {
+                        _place = null;
+                        _reload();
+                      },
+                    ),
+            ),
+            const SizedBox(width: 8),
             if (_total > 0) Text('$_total', key: const Key('assets-total'), style: Theme.of(context).textTheme.bodySmall),
           ]),
         ),
@@ -204,6 +253,87 @@ class _AssetTile extends ConsumerWidget {
           ? null
           : Text(formatWhenDate(when), style: Theme.of(context).textTheme.bodySmall),
       onTap: () => context.push('/asset/${a.uid}'),
+    );
+  }
+}
+
+/// Choosing a place to look in: the workspace's places (buildings, rooms, areas, racks), searched by name or key.
+class _PlacePicker extends ConsumerStatefulWidget {
+  const _PlacePicker();
+
+  @override
+  ConsumerState<_PlacePicker> createState() => _PlacePickerState();
+}
+
+class _PlacePickerState extends ConsumerState<_PlacePicker> {
+  Timer? _typing;
+  String _q = '';
+  Future<AssetPage>? _page;
+
+  @override
+  void initState() {
+    super.initState();
+    _search();
+  }
+
+  void _search() => _page = ref.read(browseRepositoryProvider).assets(q: _q, places: true);
+
+  @override
+  void dispose() {
+    _typing?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.7,
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: TextField(
+              key: const Key('place-search'),
+              autofocus: true,
+              decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search), hintText: 'A building, room, area or rack', isDense: true,
+                  border: OutlineInputBorder()),
+              onChanged: (v) {
+                _typing?.cancel();
+                _typing = Timer(const Duration(milliseconds: 300), () {
+                  if (!mounted) return;
+                  setState(() {
+                    _q = v;
+                    _search();
+                  });
+                });
+              },
+            ),
+          ),
+          Expanded(
+            child: FutureBuilder<AssetPage>(
+              future: _page,
+              builder: (context, snap) {
+                if (snap.hasError) return ProblemView(snap.error!, onRetry: () => setState(_search));
+                if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+                final rows = snap.data!.rows;
+                if (rows.isEmpty) return const Center(child: Text('No place matches.'));
+                return ListView.builder(
+                  itemCount: rows.length,
+                  itemBuilder: (context, i) => ListTile(
+                    key: Key('place-choice-${rows[i].uid}'),
+                    leading: const Icon(Icons.meeting_room_outlined),
+                    title: Text(rows[i].name.isEmpty ? rows[i].key : rows[i].name),
+                    subtitle: Text(rows[i].type),
+                    onTap: () => Navigator.pop(
+                        context, (uid: rows[i].uid, name: rows[i].name.isEmpty ? rows[i].key : rows[i].name)),
+                  ),
+                );
+              },
+            ),
+          ),
+        ]),
+      ),
     );
   }
 }

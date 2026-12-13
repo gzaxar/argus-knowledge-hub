@@ -64,6 +64,40 @@ void main() {
     expect(put['place_uid'], 'room-12', reason: 'it stays in its room');
   });
 
+  testWidgets('a record of a type with no map position still says where it is, and finds what else is there',
+      (tester) async {
+    final app = await start(tester);
+    app.server.routes['GET /v1/assets/$ionPumpUid/location'] =
+        _json({'uid': ionPumpUid, 'locatable': false, 'hidden': false, 'may_set': false, 'location': null,
+          'history': [], 'observations': []});
+    app.server.routes['GET /v1/assets/$ionPumpUid/indoors'] = _json(_indoors());
+    _plans(app);
+    await app.go('/asset/$ionPumpUid');
+    await tester.dragUntilVisible(find.byKey(const Key('asset-same-place')), find.byType(ListView).first,
+        const Offset(0, -300));
+    expect(find.text('In Room 12, Ground floor'), findsOneWidget);
+    expect(find.byKey(const Key('asset-show-plan')), findsOneWidget);
+    expect(find.byKey(const Key('asset-show-3d')), findsOneWidget);
+    expect(find.byKey(const Key('asset-location')), findsNothing, reason: 'no GPS position for this type');
+
+    await app.tap('asset-same-place');
+    expect(find.byKey(const Key('assets-list')), findsOneWidget);
+    expect(find.text('In Room 12'), findsOneWidget);
+    final asked = app.server.requests.lastWhere((r) => r.url.path == '/v1/assets' && r.url.queryParameters['limit'] != null);
+    expect(asked.url.queryParameters['inside'], 'room-12');
+  });
+
+  testWidgets('the equipment list is narrowed to what is in a chosen place', (tester) async {
+    final app = await start(tester);
+    await app.tap('nav-assets');
+    await app.tap('assets-where');
+    await app.tap('place-choice-room-12');
+    expect(find.text('In Room 12'), findsOneWidget);
+    final asked = app.server.requests.lastWhere((r) => r.url.path == '/v1/assets' && r.url.queryParameters['limit'] != null);
+    expect(asked.url.queryParameters['inside'], 'room-12');
+    expect(find.byKey(Key('asset-$ionPumpUid')), findsOneWidget);
+  });
+
   testWidgets('a unit in a room but not on a plan is offered the plans of its building', (tester) async {
     final app = await start(tester);
     app.server.routes['GET /v1/assets/$ionPumpUid/indoors'] = _json(_indoors(onPlan: false));

@@ -20,6 +20,8 @@ class DocumentCreate {
     this.confidentiality,
     this.documentTypeUid,
     this.isGlobal = false,
+    this.navigationFolderUid,
+    this.navigationParentDocumentUid,
     this.nextReviewDue,
     this.ownerUserId,
     this.responsibleServiceAssetUid,
@@ -52,6 +54,10 @@ class DocumentCreate {
 
   bool isGlobal;
 
+  String? navigationFolderUid;
+
+  String? navigationParentDocumentUid;
+
   DateTime? nextReviewDue;
 
   String? ownerUserId;
@@ -81,6 +87,8 @@ class DocumentCreate {
     other.confidentiality == confidentiality &&
     other.documentTypeUid == documentTypeUid &&
     other.isGlobal == isGlobal &&
+    other.navigationFolderUid == navigationFolderUid &&
+    other.navigationParentDocumentUid == navigationParentDocumentUid &&
     other.nextReviewDue == nextReviewDue &&
     other.ownerUserId == ownerUserId &&
     other.responsibleServiceAssetUid == responsibleServiceAssetUid &&
@@ -102,6 +110,8 @@ class DocumentCreate {
     (confidentiality == null ? 0 : confidentiality!.hashCode) +
     (documentTypeUid == null ? 0 : documentTypeUid!.hashCode) +
     (isGlobal.hashCode) +
+    (navigationFolderUid == null ? 0 : navigationFolderUid!.hashCode) +
+    (navigationParentDocumentUid == null ? 0 : navigationParentDocumentUid!.hashCode) +
     (nextReviewDue == null ? 0 : nextReviewDue!.hashCode) +
     (ownerUserId == null ? 0 : ownerUserId!.hashCode) +
     (responsibleServiceAssetUid == null ? 0 : responsibleServiceAssetUid!.hashCode) +
@@ -114,7 +124,7 @@ class DocumentCreate {
     (validUntil == null ? 0 : validUntil!.hashCode);
 
   @override
-  String toString() => 'DocumentCreate[attributes=$attributes, authorityLevel=$authorityLevel, bodyMarkdown=$bodyMarkdown, code=$code, confidentiality=$confidentiality, documentTypeUid=$documentTypeUid, isGlobal=$isGlobal, nextReviewDue=$nextReviewDue, ownerUserId=$ownerUserId, responsibleServiceAssetUid=$responsibleServiceAssetUid, retentionClass=$retentionClass, source_=$source_, steps=$steps, title=$title, uid=$uid, validFrom=$validFrom, validUntil=$validUntil]';
+  String toString() => 'DocumentCreate[attributes=$attributes, authorityLevel=$authorityLevel, bodyMarkdown=$bodyMarkdown, code=$code, confidentiality=$confidentiality, documentTypeUid=$documentTypeUid, isGlobal=$isGlobal, navigationFolderUid=$navigationFolderUid, navigationParentDocumentUid=$navigationParentDocumentUid, nextReviewDue=$nextReviewDue, ownerUserId=$ownerUserId, responsibleServiceAssetUid=$responsibleServiceAssetUid, retentionClass=$retentionClass, source_=$source_, steps=$steps, title=$title, uid=$uid, validFrom=$validFrom, validUntil=$validUntil]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
@@ -149,6 +159,16 @@ class DocumentCreate {
       json[r'document_type_uid'] = null;
     }
       json[r'is_global'] = this.isGlobal;
+    if (this.navigationFolderUid != null) {
+      json[r'navigation_folder_uid'] = this.navigationFolderUid;
+    } else {
+      json[r'navigation_folder_uid'] = null;
+    }
+    if (this.navigationParentDocumentUid != null) {
+      json[r'navigation_parent_document_uid'] = this.navigationParentDocumentUid;
+    } else {
+      json[r'navigation_parent_document_uid'] = null;
+    }
     if (this.nextReviewDue != null) {
       json[r'next_review_due'] = _dateFormatter.format(this.nextReviewDue!.toUtc());
     } else {
@@ -212,6 +232,8 @@ class DocumentCreate {
         confidentiality: DocumentCreateConfidentialityEnum.fromJson(json[r'confidentiality']),
         documentTypeUid: mapValueOfType<String>(json, r'document_type_uid'),
         isGlobal: mapValueOfType<bool>(json, r'is_global') ?? false,
+        navigationFolderUid: mapValueOfType<String>(json, r'navigation_folder_uid'),
+        navigationParentDocumentUid: mapValueOfType<String>(json, r'navigation_parent_document_uid'),
         nextReviewDue: mapDateTime(json, r'next_review_due', r''),
         ownerUserId: mapValueOfType<String>(json, r'owner_user_id'),
         responsibleServiceAssetUid: mapValueOfType<String>(json, r'responsible_service_asset_uid'),

@@ -292,6 +292,8 @@ class ApiClient {
           return IssueOut.fromJson(value);
         case 'IssueUpdate':
           return IssueUpdate.fromJson(value);
+        case 'LatestRevisionOut':
+          return LatestRevisionOut.fromJson(value);
         case 'MapLayerOut':
           return MapLayerOut.fromJson(value);
         case 'MeOut':
@@ -320,6 +322,8 @@ class ApiClient {
           return SemanticEdgeOut.fromJson(value);
         case 'SemanticGraphOut':
           return SemanticGraphOut.fromJson(value);
+        case 'SiteRef':
+          return SiteRef.fromJson(value);
         case 'SourceIn':
           return SourceIn.fromJson(value);
         case 'SubscriptionIn':

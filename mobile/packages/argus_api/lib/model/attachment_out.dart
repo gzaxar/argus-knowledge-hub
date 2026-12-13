@@ -14,6 +14,7 @@ class AttachmentOut {
   /// Returns a new [AttachmentOut] instance.
   AttachmentOut({
     this.assetUid,
+    this.audience = 'internal',
     this.author,
     this.backendId,
     this.backendUrl,
@@ -27,6 +28,8 @@ class AttachmentOut {
   });
 
   String? assetUid;
+
+  String audience;
 
   String? author;
 
@@ -51,6 +54,7 @@ class AttachmentOut {
   @override
   bool operator ==(Object other) => identical(this, other) || other is AttachmentOut &&
     other.assetUid == assetUid &&
+    other.audience == audience &&
     other.author == author &&
     other.backendId == backendId &&
     other.backendUrl == backendUrl &&
@@ -66,6 +70,7 @@ class AttachmentOut {
   int get hashCode =>
     // ignore: unnecessary_parenthesis
     (assetUid == null ? 0 : assetUid!.hashCode) +
+    (audience.hashCode) +
     (author == null ? 0 : author!.hashCode) +
     (backendId == null ? 0 : backendId!.hashCode) +
     (backendUrl == null ? 0 : backendUrl!.hashCode) +
@@ -78,7 +83,7 @@ class AttachmentOut {
     (workspaceId.hashCode);
 
   @override
-  String toString() => 'AttachmentOut[assetUid=$assetUid, author=$author, backendId=$backendId, backendUrl=$backendUrl, createdAt=$createdAt, fileSize=$fileSize, filename=$filename, mimeType=$mimeType, sha256=$sha256, uid=$uid, workspaceId=$workspaceId]';
+  String toString() => 'AttachmentOut[assetUid=$assetUid, audience=$audience, author=$author, backendId=$backendId, backendUrl=$backendUrl, createdAt=$createdAt, fileSize=$fileSize, filename=$filename, mimeType=$mimeType, sha256=$sha256, uid=$uid, workspaceId=$workspaceId]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
@@ -87,6 +92,7 @@ class AttachmentOut {
     } else {
       json[r'asset_uid'] = null;
     }
+      json[r'audience'] = this.audience;
     if (this.author != null) {
       json[r'author'] = this.author;
     } else {
@@ -144,6 +150,7 @@ class AttachmentOut {
 
       return AttachmentOut(
         assetUid: mapValueOfType<String>(json, r'asset_uid'),
+        audience: mapValueOfType<String>(json, r'audience') ?? 'internal',
         author: mapValueOfType<String>(json, r'author'),
         backendId: mapValueOfType<String>(json, r'backend_id'),
         backendUrl: mapValueOfType<String>(json, r'backend_url'),

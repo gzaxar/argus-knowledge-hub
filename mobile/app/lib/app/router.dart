@@ -109,8 +109,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         branches: [
           StatefulShellBranch(routes: [GoRoute(path: '/', builder: (_, _) => const HomeScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/tickets', builder: (_, _) => const TicketListScreen())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/documents', builder: (_, _) => const DocumentListScreen())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/assets', builder: (_, _) => const AssetListScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/documents', builder: (_, st) => DocumentListScreen(status: st.uri.queryParameters['status']))]),
+          StatefulShellBranch(routes: [GoRoute(path: '/assets', builder: (_, st) => AssetListScreen(
+              inside: st.uri.queryParameters['inside'], insideName: st.uri.queryParameters['in']))]),
           StatefulShellBranch(routes: [GoRoute(path: '/graph', builder: (_, _) => const GraphScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/ask', builder: (_, _) => const AskScreen())]),
         ],

@@ -17,6 +17,26 @@ void main() {
     expect(find.byKey(const Key('doc-title')), findsOneWidget);
   });
 
+  testWidgets('the document list is narrowed by review status and searched in the text too', (tester) async {
+    final r = await start(tester);
+    await r.tap('nav-documents');
+    await r.tap('documents-status-in_review');
+    expect(find.text('Ion pump bake-out'), findsOneWidget);
+    expect(find.text('Ion pump replacement'), findsNothing);
+    await r.tap('documents-status-overdue');
+    expect(find.text('Ion pump replacement'), findsOneWidget);
+    expect(find.textContaining('review overdue'), findsOneWidget);
+    expect(find.text('Ion pump bake-out'), findsNothing);
+
+    await r.tap('documents-status-any');
+    await r.type('documents-search', 'flange');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(find.text('Ion pump replacement'), findsOneWidget, reason: 'the server found it in its text');
+    expect(find.textContaining('found in its text'), findsOneWidget);
+    expect(find.text('Ion pump bake-out'), findsNothing);
+  });
+
   testWidgets('a document written from a record is a draft that describes that record', (tester) async {
     final r = await start(tester);
     await r.go('/asset/$ionPumpUid');

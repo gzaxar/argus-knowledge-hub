@@ -14,6 +14,7 @@ class IssueOut {
   /// Returns a new [IssueOut] instance.
   IssueOut({
     this.assetUid,
+    this.assignedGroupUid,
     this.assignee,
     required this.attributes,
     this.closedAt,
@@ -22,9 +23,11 @@ class IssueOut {
     this.deletedAt,
     this.description,
     this.dueDate,
+    this.key,
     this.labels = const [],
     this.priority,
     this.schemaUid,
+    this.serviceUid,
     required this.state,
     required this.title,
     required this.uid,
@@ -34,6 +37,8 @@ class IssueOut {
   });
 
   String? assetUid;
+
+  String? assignedGroupUid;
 
   String? assignee;
 
@@ -51,11 +56,15 @@ class IssueOut {
 
   DateTime? dueDate;
 
+  String? key;
+
   List<String> labels;
 
   String? priority;
 
   String? schemaUid;
+
+  String? serviceUid;
 
   String state;
 
@@ -72,6 +81,7 @@ class IssueOut {
   @override
   bool operator ==(Object other) => identical(this, other) || other is IssueOut &&
     other.assetUid == assetUid &&
+    other.assignedGroupUid == assignedGroupUid &&
     other.assignee == assignee &&
     other.attributes == attributes &&
     other.closedAt == closedAt &&
@@ -80,9 +90,11 @@ class IssueOut {
     other.deletedAt == deletedAt &&
     other.description == description &&
     other.dueDate == dueDate &&
+    other.key == key &&
     _deepEquality.equals(other.labels, labels) &&
     other.priority == priority &&
     other.schemaUid == schemaUid &&
+    other.serviceUid == serviceUid &&
     other.state == state &&
     other.title == title &&
     other.uid == uid &&
@@ -94,6 +106,7 @@ class IssueOut {
   int get hashCode =>
     // ignore: unnecessary_parenthesis
     (assetUid == null ? 0 : assetUid!.hashCode) +
+    (assignedGroupUid == null ? 0 : assignedGroupUid!.hashCode) +
     (assignee == null ? 0 : assignee!.hashCode) +
     (attributes.hashCode) +
     (closedAt == null ? 0 : closedAt!.hashCode) +
@@ -102,9 +115,11 @@ class IssueOut {
     (deletedAt == null ? 0 : deletedAt!.hashCode) +
     (description == null ? 0 : description!.hashCode) +
     (dueDate == null ? 0 : dueDate!.hashCode) +
+    (key == null ? 0 : key!.hashCode) +
     (labels.hashCode) +
     (priority == null ? 0 : priority!.hashCode) +
     (schemaUid == null ? 0 : schemaUid!.hashCode) +
+    (serviceUid == null ? 0 : serviceUid!.hashCode) +
     (state.hashCode) +
     (title.hashCode) +
     (uid.hashCode) +
@@ -113,7 +128,7 @@ class IssueOut {
     (workspaceId.hashCode);
 
   @override
-  String toString() => 'IssueOut[assetUid=$assetUid, assignee=$assignee, attributes=$attributes, closedAt=$closedAt, createdAt=$createdAt, createdBy=$createdBy, deletedAt=$deletedAt, description=$description, dueDate=$dueDate, labels=$labels, priority=$priority, schemaUid=$schemaUid, state=$state, title=$title, uid=$uid, updatedAt=$updatedAt, version=$version, workspaceId=$workspaceId]';
+  String toString() => 'IssueOut[assetUid=$assetUid, assignedGroupUid=$assignedGroupUid, assignee=$assignee, attributes=$attributes, closedAt=$closedAt, createdAt=$createdAt, createdBy=$createdBy, deletedAt=$deletedAt, description=$description, dueDate=$dueDate, key=$key, labels=$labels, priority=$priority, schemaUid=$schemaUid, serviceUid=$serviceUid, state=$state, title=$title, uid=$uid, updatedAt=$updatedAt, version=$version, workspaceId=$workspaceId]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
@@ -121,6 +136,11 @@ class IssueOut {
       json[r'asset_uid'] = this.assetUid;
     } else {
       json[r'asset_uid'] = null;
+    }
+    if (this.assignedGroupUid != null) {
+      json[r'assigned_group_uid'] = this.assignedGroupUid;
+    } else {
+      json[r'assigned_group_uid'] = null;
     }
     if (this.assignee != null) {
       json[r'assignee'] = this.assignee;
@@ -154,6 +174,11 @@ class IssueOut {
     } else {
       json[r'due_date'] = null;
     }
+    if (this.key != null) {
+      json[r'key'] = this.key;
+    } else {
+      json[r'key'] = null;
+    }
       json[r'labels'] = this.labels;
     if (this.priority != null) {
       json[r'priority'] = this.priority;
@@ -164,6 +189,11 @@ class IssueOut {
       json[r'schema_uid'] = this.schemaUid;
     } else {
       json[r'schema_uid'] = null;
+    }
+    if (this.serviceUid != null) {
+      json[r'service_uid'] = this.serviceUid;
+    } else {
+      json[r'service_uid'] = null;
     }
       json[r'state'] = this.state;
       json[r'title'] = this.title;
@@ -194,6 +224,7 @@ class IssueOut {
 
       return IssueOut(
         assetUid: mapValueOfType<String>(json, r'asset_uid'),
+        assignedGroupUid: mapValueOfType<String>(json, r'assigned_group_uid'),
         assignee: mapValueOfType<String>(json, r'assignee'),
         attributes: mapValueOfType<Object>(json, r'attributes')!,
         closedAt: mapDateTime(json, r'closed_at', r''),
@@ -202,11 +233,13 @@ class IssueOut {
         deletedAt: mapDateTime(json, r'deleted_at', r''),
         description: mapValueOfType<String>(json, r'description'),
         dueDate: mapDateTime(json, r'due_date', r''),
+        key: mapValueOfType<String>(json, r'key'),
         labels: json[r'labels'] is Iterable
             ? (json[r'labels'] as Iterable).cast<String>().toList(growable: false)
             : const [],
         priority: mapValueOfType<String>(json, r'priority'),
         schemaUid: mapValueOfType<String>(json, r'schema_uid'),
+        serviceUid: mapValueOfType<String>(json, r'service_uid'),
         state: mapValueOfType<String>(json, r'state')!,
         title: mapValueOfType<String>(json, r'title')!,
         uid: mapValueOfType<String>(json, r'uid')!,
