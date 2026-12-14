@@ -8,6 +8,7 @@ import '../../app/queue.dart';
 import '../../core/problem.dart';
 import '../../data/activity_repository.dart';
 import '../../widgets/common.dart';
+import '../shell/section_header.dart';
 
 /// The phone's lists: Today, Upcoming, Completed — by the phone's time zone.
 final activityListProvider = FutureProvider.autoDispose.family<ActivityPage, String>((ref, view) async {
@@ -83,7 +84,8 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
   Widget build(BuildContext context) => DefaultTabController(
         length: 4,
         child: Scaffold(
-          appBar: AppBar(
+          appBar: fieldSectionAppBar(
+            context,
             title: const Text('Activities'),
             actions: [
               IconButton(

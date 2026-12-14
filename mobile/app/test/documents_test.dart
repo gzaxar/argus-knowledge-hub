@@ -10,7 +10,7 @@ import 'harness.dart';
 void main() {
   testWidgets('the document list says which have nothing published yet, and opens one', (tester) async {
     final r = await start(tester);
-    await r.tap('nav-documents');
+    await r.go('/documents');
     expect(find.text('Ion pump replacement'), findsOneWidget);
     expect(find.textContaining('DOC-0002 · not published yet'), findsOneWidget);
     await r.tap('document-$documentUid');
@@ -19,7 +19,7 @@ void main() {
 
   testWidgets('the document list is narrowed by review status and searched in the text too', (tester) async {
     final r = await start(tester);
-    await r.tap('nav-documents');
+    await r.go('/documents');
     await r.tap('documents-status-in_review');
     expect(find.text('Ion pump bake-out'), findsOneWidget);
     expect(find.text('Ion pump replacement'), findsNothing);

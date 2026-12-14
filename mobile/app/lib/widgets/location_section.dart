@@ -11,6 +11,7 @@ import '../features/capture/media_source.dart' show readPlace;
 import '../domain/models.dart';
 import 'common.dart';
 import 'place_map.dart';
+import '../features/shell/section_header.dart' show goToMode;
 
 /// Where a piece of equipment is: its approved location — and its route or outline, on a small map — and a way
 /// to say where it is seen now. What the phone sends then is an observation — it never moves the record; it agrees
@@ -304,7 +305,7 @@ class _LocationSectionState extends ConsumerState<LocationSection> {
               if (inside.contents > 0)
                 OutlinedButton.icon(
                   key: const Key('asset-contents'),
-                  onPressed: () => context.go(Uri(path: '/assets', queryParameters: {
+                  onPressed: () => goToMode(context, Uri(path: '/assets', queryParameters: {
                     'inside': widget.uid,
                     'in': ref.read(assetDetailProvider(widget.uid)).value?.name ?? 'it',
                   }).toString()),
@@ -314,7 +315,7 @@ class _LocationSectionState extends ConsumerState<LocationSection> {
               if (inside.placeUid != null)
                 OutlinedButton.icon(
                   key: const Key('asset-same-place'),
-                  onPressed: () => context.go(Uri(path: '/assets', queryParameters: {
+                  onPressed: () => goToMode(context, Uri(path: '/assets', queryParameters: {
                     'inside': inside.placeUid!,
                     'in': inside.placeName ?? 'its room',
                   }).toString()),

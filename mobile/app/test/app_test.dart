@@ -35,6 +35,7 @@ Future<FakeArgus> _start(WidgetTester tester, {Map<String, String> stored = cons
       cacheStoreProvider.overrideWithValue(MemoryLocalStore()),
       blobStoreProvider.overrideWithValue(MemoryBlobStore()),
       phoneNotifierProvider.overrideWithValue(FakePhoneNotifier()),
+      deviceTimezoneProvider.overrideWith((_) async => 'UTC'), // a fixed time zone, as in harness.dart
     ],
     child: const ArgusFieldApp(),
   ));
@@ -81,6 +82,9 @@ void main() {
     expect(find.text('Position'), findsOneWidget);
     expect(find.text('INSTALLED HERE NOW'), findsOneWidget);
     expect(find.text('S7C415EINV-84321 · Ion pump 84321'), findsOneWidget);
+    // Its open tickets, further down the Overview.
+    await tester.scrollUntilVisible(find.text('Pressure spike on gun ion pump'), 300,
+        scrollable: find.descendant(of: find.byKey(const Key('asset-body-list')), matching: find.byType(Scrollable)).first);
     expect(find.text('Pressure spike on gun ion pump'), findsOneWidget);
   });
 

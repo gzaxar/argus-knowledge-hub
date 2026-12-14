@@ -11,6 +11,7 @@ import '../../widgets/common.dart';
 import '../../widgets/sort_menu.dart';
 import '../../widgets/type_tree.dart';
 import '../shell/app_shell.dart';
+import '../shell/section_header.dart';
 
 /// The workspace's documents, searchable by title, code or text, and by where they stand in their review (the
 /// cockpit's "Awaiting approval" opens those in review). One with nothing published yet is marked so — a draft is
@@ -64,7 +65,8 @@ class _DocumentListScreenState extends ConsumerState<DocumentListScreen> {
     }
     final inType = _type == null || tree == null ? null : tree.subtree(_type!);
     return Scaffold(
-      appBar: AppBar(
+      appBar: fieldSectionAppBar(
+        context,
         leading: const ShellMenuButton(),
         title: const Text('Documents'),
         actions: [

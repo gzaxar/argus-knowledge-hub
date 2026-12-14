@@ -10,6 +10,7 @@ import '../../widgets/common.dart';
 import '../../widgets/sort_menu.dart';
 import '../../widgets/type_tree.dart';
 import '../shell/app_shell.dart';
+import '../shell/section_header.dart';
 
 /// The workspace's equipment, a page at a time: searched by key or name, narrowed to a type and everything
 /// below it, or to what is in a place (a building, a room, a rack — however deep), sorted by name or by when it
@@ -114,7 +115,8 @@ class _AssetListScreenState extends ConsumerState<AssetListScreen> {
     final counts = ref.watch(assetTypeCountsProvider).value ?? const {};
     ref.listen(workspaceIdProvider, (_, _) => _reload());
     return Scaffold(
-      appBar: AppBar(
+      appBar: fieldSectionAppBar(
+        context,
         leading: const ShellMenuButton(),
         title: const Text('Assets'),
         actions: [
