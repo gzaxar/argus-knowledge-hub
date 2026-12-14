@@ -1,8 +1,6 @@
 import { FormEvent, useState } from "react";
 import { checkHealth, checkToken } from "../api/client";
-import { addProfile, Profile, removeProfile } from "../api/session";
-
-const DEFAULT_BASE_URL = "https://argus-hub-api.90.147.174.30.myip.cloud.infn.it";
+import { addProfile, defaultApiBaseUrl, Profile, removeProfile } from "../api/session";
 
 export function AddWorkspaceForm({
   onAdded,
@@ -12,7 +10,7 @@ export function AddWorkspaceForm({
   existingCount?: number;
 }) {
   const [name, setName] = useState(existingCount === 0 ? "Default" : "");
-  const [baseUrl, setBaseUrl] = useState(DEFAULT_BASE_URL);
+  const [baseUrl, setBaseUrl] = useState(defaultApiBaseUrl);
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
