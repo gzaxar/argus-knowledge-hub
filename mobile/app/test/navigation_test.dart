@@ -6,29 +6,37 @@ import 'fake_server.dart';
 import 'harness.dart';
 
 void main() {
-  testWidgets('six destinations along the bottom, each keeping its place', (tester) async {
+  testWidgets('five destinations along the bottom, each keeping its place and its modes', (tester) async {
     final r = await start(tester);
-    expect(find.byKey(const Key('nav-bar')), findsOneWidget);
+    final bar = find.byKey(const Key('nav-bar'));
+    expect(bar, findsOneWidget);
+    expect(tester.widget<NavigationBar>(bar).destinations.map((d) => (d as NavigationDestination).label),
+        ['Home', 'Explore', 'Work', 'Knowledge', 'Ask']);
     await r.type('home-search', 'ion');
 
-    await r.tap('nav-tickets');
+    await r.tap('nav-explore');
+    expect(find.byKey(const Key('assets-list')), findsOneWidget, reason: 'Explore opens on the catalogue');
+    await r.tap('nav-work');
+    await r.tap('work-tickets');
     expect(find.byKey(const Key('tickets-list')), findsOneWidget);
-    await r.tap('nav-documents');
+    await r.tap('nav-knowledge');
     expect(find.byKey(const Key('documents-list')), findsOneWidget);
-    await r.tap('nav-assets');
-    expect(find.byKey(const Key('assets-list')), findsOneWidget);
-    await r.tap('nav-graph');
+    await r.tap('knowledge-graph');
     expect(find.byKey(const Key('graph-search')), findsOneWidget);
     await r.tap('nav-ask');
     expect(find.text('Ask ARGUS'), findsOneWidget);
 
     await r.tap('nav-home');
     expect(find.widgetWithText(TextField, 'ion'), findsOneWidget, reason: 'home kept what was typed');
+    await r.tap('nav-work');
+    expect(find.byKey(const Key('tickets-list')), findsOneWidget, reason: 'Work kept the mode chosen');
+    await r.tap('nav-knowledge');
+    expect(find.byKey(const Key('graph-search')), findsOneWidget, reason: 'Knowledge kept the mode chosen');
   });
 
   testWidgets('a record opened from a destination covers the bar, and going back returns to it', (tester) async {
     final r = await start(tester);
-    await r.tap('nav-tickets');
+    await r.go('/tickets');
     await r.tap('ticket-$ticketUid');
     expect(find.byKey(const Key('ticket-title')), findsOneWidget);
     expect(find.byKey(const Key('nav-bar')), findsNothing);
@@ -53,7 +61,7 @@ void main() {
 
   testWidgets('equipment is browsed a page at a time: searched, sorted and narrowed to a type', (tester) async {
     final r = await start(tester);
-    await r.tap('nav-assets');
+    await r.go('/assets');
     expect(find.text('Gauge arc 3'), findsOneWidget);
     expect(find.text('3'), findsWidgets);
     final first = r.server.requests.lastWhere((q) => q.url.path == '/v1/assets');
@@ -90,7 +98,7 @@ void main() {
 
   testWidgets('tickets sort by title, creation or change', (tester) async {
     final r = await start(tester);
-    await r.tap('nav-tickets');
+    await r.go('/tickets');
     await tester.tap(find.text('All'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('sort-menu')));

@@ -9,10 +9,16 @@ import '../../app/providers.dart';
 import '../../app/queue.dart';
 import '../../domain/models.dart';
 import '../../widgets/common.dart';
+import '../../data/activity_repository.dart' show ActivityItem;
+import '../../widgets/field_action_grid.dart';
 import '../activities/activities_screen.dart';
+import '../shell/section_header.dart' show goToMode;
+import 'workspace_overview_screen.dart' show CockpitTile, EmptyLine;
 import '../shell/app_shell.dart';
 
-/// Home: find a record by scanning its label or by typing (flutter-app-design §5.1).
+/// Home: the person's own work first — find a record by scanning its label or by typing (flutter-app-design
+/// §5.1), their tickets, today's activities, and the quick ways to capture. How the workspace as a whole is doing
+/// is on the Workspace overview, one tap away.
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -96,7 +102,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             onSubmitted: _submit,
           ),
         ),
-        Expanded(child: _q.length < 2 ? const _Cockpit() : _Results(q: _q)),
+        Expanded(child: _q.length < 2 ? const _Personal() : _Results(q: _q)),
       ]),
     );
   }
@@ -158,217 +164,64 @@ class _InboxBell extends ConsumerWidget {
   }
 }
 
-/// The operations cockpit, what home shows before a search — the web's home, from the same overview: the
-/// counts that need attention, what is assigned to me, the equipment tickets pile up on, the documents due
-/// for review or approval, open tickets by state, and recent activity. A section the person may not read is
-/// absent. Without the overview (offline, or not yet loaded) the scanning hint still shows.
-class _Cockpit extends ConsumerWidget {
-  const _Cockpit();
+/// What Home shows before a search: quick actions, the person's tickets and today's activities. Without the
+/// overview (offline, or not yet loaded) the scanning hint still shows.
+class _Personal extends ConsumerWidget {
+  const _Personal();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final r = ref.watch(cockpitProvider);
     final c = r.value;
-    final review = c == null
-        ? const <CockpitItem>[]
-        : [...c.reviewOverdue, ...c.awaitingReview.where((d) => !c.reviewOverdue.any((o) => o.uid == d.uid))];
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(cockpitProvider);
-        ref.invalidate(cockpitActivitiesProvider);
+        ref.invalidate(activityListProvider('today'));
         ref.invalidate(myWorkProvider);
         ref.invalidate(notificationsProvider);
       },
-      child: ListView(key: const Key('home-cockpit'), padding: const EdgeInsets.only(bottom: 88), children: [
+      child: ListView(key: const Key('home-personal'), padding: const EdgeInsets.only(bottom: 88), children: [
         if (r.isLoading && c == null) const LinearProgressIndicator(),
-        if (c == null) const _Hint(),
+        if (c == null && !r.isLoading) const _Hint(),
         const _PhoneNewsOffer(),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: Row(children: [
-            Expanded(
-              child: FilledButton.icon(
-                key: const Key('home-capture'),
-                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                onPressed: () => context.push('/capture'),
-                icon: const Icon(Icons.mic),
-                label: const Text('Capture by voice'),
-              ),
-            ),
-            const SizedBox(width: 8),
-            OutlinedButton.icon(
-              key: const Key('home-activities'),
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)),
-              onPressed: () => context.push('/activities'),
-              icon: const Icon(Icons.event_note_outlined),
-              label: const Text('Activities'),
-            ),
+          child: FieldActionGrid(children: [
+            FieldAction(key: const Key('home-capture'), icon: Icons.mic, label: 'Capture by voice',
+                onPressed: () => context.push('/capture')),
+            FieldAction(key: const Key('home-acquire'), icon: Icons.add_a_photo_outlined, label: 'Capture and acquire',
+                onPressed: () => context.push('/acquire')),
+            FieldAction(key: const Key('home-activities'), icon: Icons.event_note_outlined, label: 'Activities',
+                onPressed: () => goToMode(context, '/activities')),
+            FieldAction(key: const Key('home-overview'), icon: Icons.insights_outlined, label: 'Workspace overview',
+                onPressed: () => context.push('/overview')),
           ]),
         ),
-        if (c != null) ...[
-          _Kpis(c),
-          _MyWork(fallback: c.mine),
-          const _CockpitActivities(),
-          if (c.openTickets != null) ...[
-            const SectionHeader('Equipment needing attention'),
-            if (c.hotspots.isEmpty) const _Empty('No equipment has open tickets.'),
-            for (final a in c.hotspots) _CockpitTile(a),
-          ],
-          if (c.inReview != null) ...[
-            SectionHeader('Knowledge health',
-                trailing: (c.notLinked ?? 0) > 0 ? '${c.notLinked} not linked to equipment' : null),
-            if (review.isEmpty) const _Empty('No document is overdue for review or waiting for approval.'),
-            for (final d in review.take(8))
-              _CockpitTile(d, warning: c.reviewOverdue.contains(d) ? 'review overdue' : 'waiting for approval'),
-          ],
-          if (c.openTickets != null) ...[
-            const SectionHeader('Open tickets by state'),
-            if (c.byState.isEmpty) const _Empty('No open tickets.'),
-            _ByState(c.byState),
-          ],
-          const SectionHeader('Recent activity'),
-          if (c.recent.isEmpty) const _Empty('Nothing yet.'),
-          for (final x in c.recent) _CockpitTile(x, showWhen: true),
-        ],
+        _MyWork(fallback: c?.mine ?? const []),
+        const _Today(),
       ]),
     );
   }
 }
 
-/// The workspace's activities needing attention — under way, overdue, planned today — as on the web's cockpit.
-/// Nothing shows if they cannot be read (offline, or a server without activities).
-class _CockpitActivities extends ConsumerWidget {
-  const _CockpitActivities();
+/// The person's activities for today — the same list as Work's Today, loaded once for both.
+class _Today extends ConsumerWidget {
+  const _Today();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final page = ref.watch(cockpitActivitiesProvider).value;
-    if (page == null) return const SizedBox.shrink();
-    final c = page.counts;
-    return Column(key: const Key('cockpit-activities'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const SectionHeader('Activities'),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Text('${c['in_progress'] ?? 0} under way · ${c['overdue'] ?? 0} overdue · ${c['today'] ?? 0} today'
-            ' · ${c['done_today'] ?? 0} done today', style: Theme.of(context).textTheme.bodySmall),
-      ),
-      if (page.items.isEmpty) const _Empty('Nothing under way, overdue or planned for today.'),
-      for (final a in page.items) ActivityTile(activity: a, onChanged: () => ref.invalidate(cockpitActivitiesProvider)),
-      if (page.total > page.items.length)
-        TextButton(onPressed: () => context.push('/activities'), child: Text('${page.total - page.items.length} more')),
+    final r = ref.watch(activityListProvider('today'));
+    final page = r.value;
+    return Column(key: const Key('home-today'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SectionHeader('Today', trailing: page == null ? null : '${page.total}'),
+      if (r.isLoading && page == null) const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator()),
+      if (page != null && page.items.isEmpty) const EmptyLine('Nothing planned for you today.'),
+      for (final a in page?.items.take(8) ?? const <ActivityItem>[])
+        ActivityTile(activity: a, onChanged: () => ref.invalidate(activityListProvider('today'))),
+      if (page != null && page.total > 8)
+        TextButton(onPressed: () => goToMode(context, '/activities'), child: Text('${page.total - 8} more in Work')),
     ]);
   }
-}
-
-/// The counts at the top of the web's cockpit, each leading to where the work is.
-class _Kpis extends StatelessWidget {
-  const _Kpis(this.c);
-
-  final Cockpit c;
-
-  @override
-  Widget build(BuildContext context) {
-    final error = Theme.of(context).colorScheme.error;
-    final tiles = [
-      if (c.openTickets != null) ...[
-        _Kpi(key: const Key('cockpit-open-tickets'), label: 'Open tickets', value: c.openTickets!,
-            hint: c.totalTickets == null ? null : '${c.totalTickets} in total', to: '/tickets'),
-        _Kpi(label: 'Unassigned', value: c.unassigned ?? 0, hint: 'nobody on it', to: '/tickets',
-            alert: (c.unassigned ?? 0) > 0 ? error : null),
-        _Kpi(label: 'No equipment', value: c.withoutAsset ?? 0, hint: 'open, no asset', to: '/tickets',
-            alert: (c.withoutAsset ?? 0) > 0 ? Colors.amber.shade800 : null),
-      ],
-      if (c.inReview != null) ...[
-        _Kpi(label: 'Awaiting approval', value: c.inReview!, hint: 'revisions in review', to: '/documents?status=in_review'),
-        _Kpi(label: 'Reviews overdue', value: c.reviewOverdue.length, hint: 'past review date', to: '/documents?status=overdue',
-            alert: c.reviewOverdue.isNotEmpty ? error : null),
-      ],
-      if (c.assets != null) _Kpi(label: 'Assets', value: c.assets!, hint: 'in this workspace'),
-    ];
-    if (tiles.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: LayoutBuilder(builder: (context, box) {
-        final columns = box.maxWidth >= 560 ? 6 : 3;
-        final width = (box.maxWidth - 8 * (columns - 1)) / columns;
-        return Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final t in tiles) SizedBox(width: width, child: t),
-        ]);
-      }),
-    );
-  }
-}
-
-class _Kpi extends StatelessWidget {
-  const _Kpi({super.key, required this.label, required this.value, this.hint, this.to, this.alert});
-
-  final String label;
-  final int value;
-  final String? hint;
-  final String? to;
-  final Color? alert;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: to == null ? null : () => context.go(to!),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelSmall),
-            Text('$value', style: theme.textTheme.headlineSmall?.copyWith(color: alert)),
-            if (hint != null)
-              Text(hint!, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline)),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-/// Open tickets per state, largest first, each with a bar of its share.
-class _ByState extends StatelessWidget {
-  const _ByState(this.byState);
-
-  final Map<String, int> byState;
-
-  @override
-  Widget build(BuildContext context) {
-    final entries = byState.entries.where((e) => e.value > 0).toList()..sort((a, b) => b.value.compareTo(a.value));
-    final total = entries.fold<int>(0, (n, e) => n + e.value);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(key: const Key('cockpit-by-state'), children: [
-        for (final e in entries)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(children: [
-              SizedBox(width: 110, child: Text(e.key.replaceAll('_', ' '), overflow: TextOverflow.ellipsis)),
-              Expanded(child: LinearProgressIndicator(value: e.value / total, minHeight: 6,
-                  borderRadius: BorderRadius.circular(3))),
-              SizedBox(width: 40, child: Text('${e.value}', textAlign: TextAlign.right)),
-            ]),
-          ),
-      ]),
-    );
-  }
-}
-
-class _Empty extends StatelessWidget {
-  const _Empty(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-        child: Text(text, style: TextStyle(color: Theme.of(context).colorScheme.outline)),
-      );
 }
 
 /// The person's open tickets in every workspace — assigned to them, reported by them, watched — whichever
@@ -385,7 +238,7 @@ class _MyWork extends ConsumerWidget {
     if (items.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SectionHeader('Your tickets', trailing: '${items.length}'),
-      for (final t in items.take(12)) _CockpitTile(t),
+      for (final t in items.take(12)) CockpitTile(t),
       if (items.length > 12)
         ListTile(
           dense: true,
@@ -436,7 +289,8 @@ class _PhoneNewsOfferState extends ConsumerState<_PhoneNewsOffer> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Be told on this phone when a ticket is assigned to you, or something you follow changes — '
               'also while the app is closed.'),
-          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          // A Wrap: with enlarged text the two buttons go one under the other rather than off the card.
+          Wrap(alignment: WrapAlignment.end, spacing: 8, children: [
             TextButton(onPressed: _dismiss, child: const Text('Not now')),
             FilledButton.tonal(
               key: const Key('home-news-on'),
@@ -455,49 +309,6 @@ class _PhoneNewsOfferState extends ConsumerState<_PhoneNewsOffer> {
       ),
     );
   }
-}
-
-class _CockpitTile extends ConsumerWidget {
-  const _CockpitTile(this.item, {this.warning, this.showWhen = false});
-
-  final CockpitItem item;
-  final String? warning;
-  final bool showWhen;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final icon = switch (item.kind) {
-      RecordKind.ticket => Icons.confirmation_number_outlined,
-      RecordKind.document => Icons.description_outlined,
-      _ => Icons.memory,
-    };
-    return ListTile(
-      key: Key('cockpit-${item.kind.name}-${item.uid}'),
-      dense: true,
-      leading: Icon(icon, color: warning != null ? theme.colorScheme.error : null),
-      title: Text(item.label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text([
-        ?warning,
-        keyed(ref.watch(showKeysProvider), item.key, [item.sub]),
-      ].where((e) => e.isNotEmpty).join(' · ')),
-      trailing: item.count != null
-          ? Badge(label: Text('${item.count}'))
-          : showWhen && item.at != null
-              ? Text(_ago(item.at!), style: theme.textTheme.bodySmall)
-              : null,
-      onTap: () => context.push(item.path),
-    );
-  }
-}
-
-String _ago(DateTime at) {
-  final d = DateTime.now().difference(at);
-  if (d.inMinutes < 1) return 'now';
-  if (d.inHours < 1) return '${d.inMinutes} min';
-  if (d.inDays < 1) return '${d.inHours} h';
-  if (d.inDays < 30) return '${d.inDays} d';
-  return formatWhenDate(at);
 }
 
 /// A newer release is out: offer to download it (an APK installs over this one as an update). Dismissed for

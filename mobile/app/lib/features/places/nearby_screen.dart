@@ -7,6 +7,7 @@ import '../../core/problem.dart';
 import '../../domain/models.dart';
 import '../../widgets/common.dart';
 import '../capture/media_source.dart' show readPlace;
+import '../shell/section_header.dart';
 
 /// What is near the person: the records with a location within a distance of where the phone is, nearest
 /// first — those they may see, in every workspace they can open.
@@ -61,7 +62,7 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
     final showKeys = ref.watch(showKeysProvider);
     final here = _here;
     return Scaffold(
-      appBar: AppBar(title: const Text('Near me'), actions: [
+      appBar: fieldSectionAppBar(context, title: const Text('Near me'), actions: [
         IconButton(tooltip: 'Where am I now', icon: const Icon(Icons.my_location), onPressed: _busy ? null : _locate),
       ]),
       body: ListView(children: [

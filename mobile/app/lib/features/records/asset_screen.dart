@@ -16,33 +16,125 @@ import '../../widgets/attach_menu.dart';
 import '../../widgets/attachment_open.dart';
 import '../../widgets/common.dart';
 import '../../widgets/related_by_meaning.dart';
+import '../../widgets/photo_text.dart';
 import '../../widgets/rich_content.dart';
 import 'relation_graph_screen.dart';
 import '../../widgets/export_menu.dart';
 
-/// Equipment or a Position, next to the machine: what it is, what is installed there now (or
-/// where this unit is installed), what it connects to, the open tickets and documents that
-/// concern it, its files, and its recent activity (flutter-app-design §5.3).
-class AssetScreen extends ConsumerWidget {
+/// Equipment or a Position, next to the machine, in four tabs (flutter-app-design §5.3):
+/// - Overview: what it is, where it is, what is installed there now (or where this unit is installed), what to do
+///   about it, its open tickets and documents;
+/// - Technical: its labels (one can be read from a photo), attributes and references, vendor, files;
+/// - Relations: what it connects to, in and out, and the graph;
+/// - History: earlier installations, comments and what changed.
+/// The tab chosen and each tab's scroll position are kept per server, workspace and record; a comment being
+/// written stays while another tab is looked at.
+class AssetScreen extends ConsumerStatefulWidget {
   const AssetScreen({super.key, required this.uid});
 
   final String uid;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AssetScreen> createState() => _AssetScreenState();
+}
+
+/// What each record's page had while the app runs: its tab and its tabs' scroll positions, by server, workspace
+/// and record — the last few dozen.
+class AssetPages {
+  final _pages = <String, ({int tab, PageStorageBucket bucket})>{};
+
+  ({int tab, PageStorageBucket bucket}) of(String scope) {
+    final kept = _pages.remove(scope) ?? (tab: 0, bucket: PageStorageBucket());
+    _pages[scope] = kept; // most recent last
+    while (_pages.length > 40) {
+      _pages.remove(_pages.keys.first);
+    }
+    return kept;
+  }
+
+  void setTab(String scope, int tab) => _pages[scope] = (tab: tab, bucket: of(scope).bucket);
+}
+
+final assetPagesProvider = Provider<AssetPages>((_) => AssetPages());
+
+class _AssetScreenState extends ConsumerState<AssetScreen> with TickerProviderStateMixin {
+  late String _scope;
+  late TabController _tabs;
+
+  @override
+  void initState() {
+    super.initState();
+    _scope = _scopeOf();
+    _tabs = _controller();
+  }
+
+  String _scopeOf() => '${ref.read(fieldScopeProvider)}|${widget.uid}';
+
+  TabController _controller() {
+    final pages = ref.read(assetPagesProvider);
+    final c = TabController(length: 4, vsync: this, initialIndex: pages.of(_scope).tab);
+    c.addListener(() => pages.setTab(_scope, c.index));
+    return c;
+  }
+
+  void _rescope() {
+    final scope = _scopeOf();
+    if (scope == _scope) return;
+    // Another record, workspace or server in the same page: its own tab and positions, not this one's.
+    _scope = scope;
+    _tabs.dispose();
+    _tabs = _controller();
+  }
+
+  @override
+  void didUpdateWidget(AssetScreen old) {
+    super.didUpdateWidget(old);
+    if (old.uid != widget.uid) _rescope();
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    final uid = widget.uid;
+    ref.invalidate(assetCommentsProvider(uid));
+    ref.invalidate(assetHistoryProvider(uid));
+    ref.invalidate(assetAttachmentsProvider(uid));
+    ref.invalidate(assetLabelsProvider(uid));
+    final _ = await ref.refresh(assetDetailProvider(uid).future);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(fieldScopeProvider, (_, _) => setState(_rescope));
+    final uid = widget.uid;
     final r = ref.watch(assetDetailProvider(uid));
     return Scaffold(
-      appBar: AppBar(title: Text(r.value?.name ?? 'Record'), actions: [
-        if (r.value != null) FollowButton(subject: 'asset', uid: uid),
-        if (r.value != null) ExportMenu(kind: ExportKind.asset, uid: uid, name: r.value!.key),
-        if (r.value != null && r.value!.recordStatus != 'Merged')
-          IconButton(
-            key: const Key('asset-edit'),
-            tooltip: 'Edit',
-            icon: const Icon(Icons.edit_outlined),
-            onPressed: () => context.push('/asset/$uid/edit'),
-          ),
-      ]),
+      appBar: AppBar(
+        title: Text(r.value?.name ?? 'Record'),
+        actions: [
+          if (r.value != null) FollowButton(subject: 'asset', uid: uid),
+          if (r.value != null) ExportMenu(kind: ExportKind.asset, uid: uid, name: r.value!.key),
+          if (r.value != null && r.value!.recordStatus != 'Merged')
+            IconButton(
+              key: const Key('asset-edit'),
+              tooltip: 'Edit',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () => context.push('/asset/$uid/edit'),
+            ),
+        ],
+        bottom: r.value == null
+            ? null
+            : TabBar(controller: _tabs, isScrollable: true, tabAlignment: TabAlignment.start, tabs: const [
+                Tab(key: Key('asset-tab-overview'), text: 'Overview'),
+                Tab(key: Key('asset-tab-technical'), text: 'Technical'),
+                Tab(key: Key('asset-tab-relations'), text: 'Relations'),
+                Tab(key: Key('asset-tab-history'), text: 'History'),
+              ]),
+      ),
       floatingActionButton: r.value == null
           ? null
           : FloatingActionButton.extended(
@@ -54,24 +146,33 @@ class AssetScreen extends ConsumerWidget {
       body: r.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ProblemView(e, onRetry: () => ref.invalidate(assetDetailProvider(uid))),
-        data: (a) => RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(assetCommentsProvider(uid));
-            ref.invalidate(assetHistoryProvider(uid));
-            ref.invalidate(assetAttachmentsProvider(uid));
-            final _ = await ref.refresh(assetDetailProvider(uid).future);
-          },
-          child: _AssetBody(a),
+        data: (a) => PageStorage(
+          key: ValueKey(_scope),
+          bucket: ref.read(assetPagesProvider).of(_scope).bucket,
+          child: _AssetBody(a, tabs: _tabs, onRefresh: _refresh),
         ),
       ),
     );
   }
 }
 
+/// Ask ARGUS about a record: Ask, with the record as its context — named there only once loaded from this
+/// server and checked to be of this workspace.
+void askAbout(BuildContext context, WidgetRef ref, String uid) {
+  final session = ref.read(sessionProvider).value;
+  context.go(Uri(path: '/ask', queryParameters: {
+    'asset': uid,
+    'ws': ?session?.workspaceId,
+    'server': ?Uri.tryParse(ref.read(activeConfigProvider).apiBase)?.host,
+  }).toString());
+}
+
 class _AssetBody extends ConsumerStatefulWidget {
-  const _AssetBody(this.a);
+  const _AssetBody(this.a, {required this.tabs, required this.onRefresh});
 
   final AssetDetail a;
+  final TabController tabs;
+  final Future<void> Function() onRefresh;
 
   @override
   ConsumerState<_AssetBody> createState() => _AssetBodyState();
@@ -127,7 +228,21 @@ class _AssetBodyState extends ConsumerState<_AssetBody> {
       ...history.map((h) => _Activity(at: h.at, icon: Icons.history, author: h.author, text: h.details, kind: h.type)),
     ]..sort((x, y) => (y.at ?? DateTime(0)).compareTo(x.at ?? DateTime(0)));
 
-    return ListView(key: const Key('asset-body-list'), padding: const EdgeInsets.only(bottom: 32), children: [
+    // Each tab's scroll position is kept, per server, workspace and record (the bucket AssetScreen gives).
+    Widget tab(String id, List<Widget> children) => KeyedSubtree(
+          key: PageStorageKey('asset-tab-$id'),
+          child: RefreshIndicator(
+            onRefresh: widget.onRefresh,
+            child: ListView(
+              key: Key(id == 'overview' ? 'asset-body-list' : 'asset-$id-list'),
+              padding: const EdgeInsets.only(bottom: 96),
+              children: children,
+            ),
+          ),
+        );
+
+    return TabBarView(controller: widget.tabs, children: [
+      tab('overview', [
       if (a.recordStatus == 'Merged')
         const NoticeBar(icon: Icons.merge_type, text: 'This record was merged into another. Use the surviving record.', severe: true),
       if (a.restricted != null)
@@ -162,7 +277,7 @@ class _AssetBodyState extends ConsumerState<_AssetBody> {
           ),
         ]),
       ),
-      _Labels(asset: a),
+      LocationSection(uid: a.uid),
       SectionHeader(a.isPosition ? 'Installed here now' : 'Installed at now'),
       if (current.isEmpty)
         ListTile(
@@ -183,50 +298,6 @@ class _AssetBodyState extends ConsumerState<_AssetBody> {
               label: Text(current.isEmpty ? 'Install a unit' : 'Replace the unit'),
             ),
           ),
-        ),
-      if (a.installations.length > current.length)
-        ExpansionTile(
-          title: Text('History (${a.installations.length - current.length})'),
-          children: [for (final i in a.installations.where((i) => !current.contains(i))) _installation(context, i)],
-        ),
-      SectionHeader('Connections', trailing: '${a.relations.length}'),
-      if (a.relations.isEmpty)
-        const ListTile(title: Text('Nothing else is connected to this record.'))
-      else ...[
-        if (a.outbound.isNotEmpty) _RelationGroup(title: 'Outbound', items: a.outbound, icon: Icons.call_made),
-        if (a.inbound.isNotEmpty) _RelationGroup(title: 'Inbound', items: a.inbound, icon: Icons.call_received),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              key: const Key('asset-graph'),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => RelationGraphScreen(rootUid: a.uid, rootName: a.name))),
-              icon: const Icon(Icons.hub_outlined),
-              label: const Text('View as a graph'),
-            ),
-          ),
-        ),
-      ],
-      SectionHeader('Open tickets', trailing: '${openTickets.length} of ${a.tickets.length}'),
-      if (openTickets.isEmpty) const ListTile(title: Text('No open tickets.')),
-      for (final t in openTickets)
-        ListTile(
-          leading: const Icon(Icons.confirmation_number_outlined),
-          title: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text([t.state, if (t.priority != null) t.priority].join(' · ')),
-          onTap: () => context.push('/ticket/${t.uid}'),
-        ),
-      SectionHeader('Documents', trailing: '${a.documents.length}'),
-      if (a.documents.isEmpty) const ListTile(title: Text('No documents apply.')),
-      for (final d in a.documents)
-        ListTile(
-          leading: Icon(d.reviewOverdue ? Icons.warning_amber : Icons.description_outlined,
-              color: d.reviewOverdue ? theme.colorScheme.error : null),
-          title: Text(keyed(ref.watch(showKeysProvider), d.code, [d.title]), maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text([d.state ?? 'no revision', if (d.reviewOverdue) 'review overdue'].join(' · ')),
-          onTap: () => context.push('/document/${d.uid}'),
         ),
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -255,8 +326,56 @@ class _AssetBodyState extends ConsumerState<_AssetBody> {
           ),
         ),
       ),
-      LocationSection(uid: a.uid),
-      RelatedByMeaning(kind: RecordKind.asset, uid: a.uid),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const Key('asset-ask'),
+            onPressed: () => askAbout(context, ref, a.uid),
+            icon: const Icon(Icons.smart_toy_outlined),
+            label: const Text('Ask ARGUS about it'),
+          ),
+        ),
+      ),
+      SectionHeader('Open tickets', trailing: '${openTickets.length} of ${a.tickets.length}'),
+      if (openTickets.isEmpty) const ListTile(title: Text('No open tickets.')),
+      for (final t in openTickets)
+        ListTile(
+          leading: const Icon(Icons.confirmation_number_outlined),
+          title: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+          subtitle: Text([t.state, if (t.priority != null) t.priority].join(' · ')),
+          onTap: () => context.push('/ticket/${t.uid}'),
+        ),
+      SectionHeader('Documents', trailing: '${a.documents.length}'),
+      if (a.documents.isEmpty) const ListTile(title: Text('No documents apply.')),
+      for (final d in a.documents)
+        ListTile(
+          leading: Icon(d.reviewOverdue ? Icons.warning_amber : Icons.description_outlined,
+              color: d.reviewOverdue ? theme.colorScheme.error : null),
+          title: Text(keyed(ref.watch(showKeysProvider), d.code, [d.title]), maxLines: 2, overflow: TextOverflow.ellipsis),
+          subtitle: Text([d.state ?? 'no revision', if (d.reviewOverdue) 'review overdue'].join(' · ')),
+          onTap: () => context.push('/document/${d.uid}'),
+        ),
+      ]),
+      tab('technical', [
+      _Labels(asset: a),
+      if (attrs.isNotEmpty) ...[
+        const SectionHeader('Attributes'),
+        for (final e in attrs)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(defsByKey[e.key]?.name ?? e.key, style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.outline)),
+              const SizedBox(height: 2),
+              defsByKey[e.key]?.type == 'reference' && e.value is String
+                  ? _ReferenceValue(e.value as String)
+                  : e.value is Map || e.value is List
+                      ? SelectableText(e.value.toString())
+                      : RichContent('${e.value}'),
+            ]),
+          ),
+      ],
       SectionHeader('Files', trailing: '${attachments.length}'),
       if (attachments.isEmpty) const ListTile(title: Text('No files yet.')),
       if (attachments.isNotEmpty)
@@ -289,22 +408,34 @@ class _AssetBodyState extends ConsumerState<_AssetBody> {
           ),
         ),
       ),
-      if (attrs.isNotEmpty) ...[
-        const SectionHeader('Attributes'),
-        for (final e in attrs)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(defsByKey[e.key]?.name ?? e.key, style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.outline)),
-              const SizedBox(height: 2),
-              defsByKey[e.key]?.type == 'reference' && e.value is String
-                  ? _ReferenceValue(e.value as String)
-                  : e.value is Map || e.value is List
-                      ? SelectableText(e.value.toString())
-                      : RichContent('${e.value}'),
-            ]),
+      ]),
+      tab('relations', [
+      SectionHeader('Connections', trailing: '${a.relations.length}'),
+      if (a.relations.isEmpty)
+        const ListTile(title: Text('Nothing else is connected to this record.'))
+      else ...[
+        if (a.outbound.isNotEmpty) _RelationGroup(title: 'Outbound', items: a.outbound, icon: Icons.call_made),
+        if (a.inbound.isNotEmpty) _RelationGroup(title: 'Inbound', items: a.inbound, icon: Icons.call_received),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('asset-graph'),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => RelationGraphScreen(rootUid: a.uid, rootName: a.name))),
+              icon: const Icon(Icons.hub_outlined),
+              label: const Text('View as a graph'),
+            ),
           ),
+        ),
       ],
+      RelatedByMeaning(kind: RecordKind.asset, uid: a.uid),
+      ]),
+      tab('history', [
+      SectionHeader('Previous installations', trailing: '${a.installations.length - current.length}'),
+      if (a.installations.length == current.length) const ListTile(title: Text('No earlier installation is recorded.')),
+      for (final i in a.installations.where((i) => !current.contains(i))) _installation(context, i),
       const SectionHeader('Activity'),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -333,6 +464,7 @@ class _AssetBodyState extends ConsumerState<_AssetBody> {
           title: Text(e.text, maxLines: 4, overflow: TextOverflow.ellipsis),
           subtitle: Text([e.author, if (e.kind != null) e.kind!, if (e.at != null) formatWhenDate(e.at)].join(' · ')),
         ),
+      ]),
     ]);
   }
 
@@ -592,12 +724,16 @@ class _AddLabelSheetState extends ConsumerState<_AddLabelSheet> {
               labelText: 'Value',
               border: const OutlineInputBorder(),
               errorText: _error,
-              suffixIcon: IconButton(
-                key: const Key('label-scan'),
-                tooltip: 'Read it from the label',
-                icon: const Icon(Icons.qr_code_scanner),
-                onPressed: _scan,
-              ),
+              suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
+                // Printed text (a serial, an inventory number) read from a photo, on the phone, to check.
+                PhotoTextButton(key: const Key('label-ocr'), controller: _value, onInserted: () => setState(() {})),
+                IconButton(
+                  key: const Key('label-scan'),
+                  tooltip: 'Read it from the label',
+                  icon: const Icon(Icons.qr_code_scanner),
+                  onPressed: _scan,
+                ),
+              ]),
             ),
             onSubmitted: (_) => _save(),
           ),

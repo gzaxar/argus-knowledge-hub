@@ -41,23 +41,37 @@ signed in; if ARGUS then asks for a new sign-in, a banner offers **Sign in** wit
 
 ## Find your way around
 
-Six tabs along the bottom, each keeping its place while you use another:
+Five destinations along the bottom (at the side, in a rail, on a tablet or a phone turned sideways), each keeping
+its place — what you searched, the filters, the mode you chose — while you use another. A destination's modes are
+the chips under its title; **Scan label** is in every destination's toolbar.
 
-| Tab | What it is for |
+| Destination | What it is for |
 |---|---|
-| **Home** | search (and **Advanced search**, the icon in the search box), **Scan label**, and the cockpit: open tickets and the counts that need attention, **your tickets in every workspace**, equipment with most open tickets, knowledge health, recent activity |
-| **Tickets** | open, yours or all; search; sort by title, creation or change; narrow to a kind |
-| **Docs** | documents: search the title, code and text, sort, narrow to a type and to where they stand (draft, in review, approved, published, review overdue); which have nothing published yet. The cockpit's **Awaiting approval** and **Reviews overdue** open them so narrowed |
-| **Assets** | the workspace's equipment, a page at a time: search by key or name, sort, narrow to a type and the types under it, and to a place (**Anywhere** → a building, a room, a rack: what is in it, however deep) |
-| **Graph** | start from equipment, a ticket or a document: what it is connected to, and what is related by meaning |
-| **Ask** | the assistant (see *Ask ARGUS*) |
+| **Home** | your own work: search (and **Advanced search**, the icon in the search box), **Scan label**, **your tickets in every workspace**, **Today**'s activities, and quick actions — **Capture by voice**, **Capture and acquire**, **Activities**, **Workspace overview** |
+| **Explore** | **Assets**: the workspace's equipment, a page at a time — search by key or name, sort, narrow to a type and the types under it, and to a place (**Anywhere** → a building, a room, a rack: what is in it, however deep). **Map** and **Nearby**, where the workspace has locations |
+| **Work** | **Activities** (today, upcoming, done, the workspace's) and **Tickets** (open, yours or all; search; sort; narrow to a kind). The tools button: **Capture and acquire**, **Capture work by voice**, **Review items**, **Locations to review** |
+| **Knowledge** | **Documents** (search the title, code and text, sort, narrow to a type and to where they stand — draft, in review, approved, published, review overdue) and the **Graph** (what a record is connected to, and what is related by meaning); **Advanced query** in the toolbar |
+| **Ask** | the assistant (see *Ask ARGUS*); from a record (**Ask ARGUS about it**) the record is the conversation's context, shown above the question box — remove it to ask about nothing in particular, which starts a new conversation |
+
+**Workspace overview** (from Home or the menu) is the workspace at a glance: the counts that need attention, the
+workspace's activities needing it, equipment with most open tickets, knowledge health, open tickets by state and
+recent activity. Its **Awaiting approval** and **Reviews overdue** open the documents so narrowed.
+
+**Capture and acquire** gathers the ways to capture: scan a label, register equipment from a photo, survey a rack,
+capture by voice, dictate a document. Opening it turns on neither the camera nor the microphone; the scanner's
+**Other ways to capture** button stops the camera and opens it.
 
 The **menu** (top left) has your account and workspace (**Switch workspace**, **Notifications**, **Unsent changes**,
-**Review items**, **Sign out**), **Settings**, **Help** (this guide, in the browser), **About and diagnostics** (the
-version, the server, who you are signed in as) and the **Privacy policy**.
+**Review items**, **Sign out**), the **Workspace overview**, **Settings**, **Help** (this guide, in the browser),
+**About and diagnostics** (the version, the server, who you are signed in as) and the **Privacy policy**. Switching
+workspace, server or account starts the destinations afresh.
 
-A record opens over the tabs; **Back** returns to where you were. Ticket, document and equipment pages show where
-their type sits in the type tree (*Equipment › Vacuum › Ion Pump*).
+A record opens over the destinations; **Back** returns to where you were. An equipment page has four tabs:
+**Overview** (what it is, where, what is installed, what to do, its tickets and documents), **Technical** (labels —
+one can be read from a photo —, attributes and references, vendor, files), **Relations** (in and out, and the graph)
+and **History** (earlier installations, comments, changes); a comment being written stays while you look at another
+tab, and the page opens again on the tab you left. Ticket, document and equipment pages show where their type sits
+in the type tree (*Equipment › Vacuum › Ion Pump*).
 
 ## Scan a label
 
@@ -83,7 +97,7 @@ directly; another web address on a label is looked up as a label, never opened.
 
 ## Register equipment
 
-Menu → **Register equipment** (or **Assets → +**, or **Ask → + → Register equipment from a photo**):
+Menu → **Register equipment** (or **Explore → Assets → +**, **Capture and acquire**, or **Ask → + → Register equipment from a photo**):
 
 1. **Photograph the nameplate**: the values read from it are proposed, each to take or leave.
 2. Or **Copy from similar equipment**: scan (or read, or type) the label of a unit like this one; its kind, name,
@@ -152,10 +166,10 @@ own apps. Location data embedded in photos is removed by the server.
 
 ## Write documents on the phone
 
-**Docs → New document**, or from a record (**Write a document about it**). **Ask → +** also starts one by voice or from
+**Knowledge → Documents → New document**, or from a record (**Write a document about it**). **Ask → +** also starts one by voice or from
 a photo of a page; **Tidy with AI** writes rough text up (see *Guided and AI-assisted entry*).
 
-**Rework from raw text** (the wand on **Docs**) turns notes, an e-mail, a dictation or a photographed page into a
+**Rework from raw text** (the wand on **Documents**) turns notes, an e-mail, a dictation or a photographed page into a
 draft that follows the type's template, as on the web (see *Documents → Rework from raw text*). Paste the text,
 say when it was written or that it was written now, pick the type (the template that applies is shown), and
 **Preview**: nothing is saved. Then **Draft** to edit, **To check** for what is missing, deduced or contradictory
@@ -163,7 +177,7 @@ and the records it names, **Original** for the lines used. **Save as draft** mak
 review as usual. A document started from a photo offers **Rework with the type's template**: the photo goes with
 the draft. On a document with nothing open, **From raw text** makes its next revision.
 
-**Dictate a document** (the microphone on **Docs**, or **Ask → + → Write a document by voice**): pick the type,
+**Dictate a document** (the microphone on **Documents**, or **Ask → + → Write a document by voice**): pick the type,
 speak, stop. What you said is transcribed by the workspace's speech model and written up at once with the type's
 template, for you to review in **Draft** and **To check** before saving. **Dictate more** adds to it. The transcript
 is kept with the draft as its source; the recording too only if you tick **Also keep the recording with the

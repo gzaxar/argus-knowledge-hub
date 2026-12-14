@@ -71,11 +71,13 @@ class AskFile {
 
 class AskTurn {
   AskTurn({required this.question, this.answer = '', List<AskLookup>? lookups, this.stopped, this.error,
-      List<AskFile>? files})
+      List<AskFile>? files, this.about})
       : lookups = lookups ?? [],
         files = files ?? const [];
 
   final String question;
+  /// The record the question was asked about (Ask opened from it): the reference sent with the question, shown.
+  final String? about;
   /// The files the question came with (their names; the text went with the question).
   final List<AskFile> files;
   String answer;

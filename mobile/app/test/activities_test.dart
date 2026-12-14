@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:argus_field/app/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -28,11 +27,13 @@ Map<String, Object?> _page(List<Map<String, Object?>> items, [Map<String, int> c
       'total': items.length, 'next_offset': null};
 
 Future<Running> _open(WidgetTester tester) async {
-  final app = await start(tester, overrides: [deviceTimezoneProvider.overrideWith((_) async => 'Europe/Rome')]);
-  app.server.routes['GET /v1/activities'] = _json(_page([
-    _item('a1', 'Inspection of the linac', 'in_progress'),
-    _item('s1@2026-10-26T09:00', 'Check the cooling', 'planned', planned: _now.add(const Duration(hours: 2)), series: 's1'),
-  ], {'in_progress': 1, 'planned': 1}));
+  // The fixtures first: Home asks for today's activities as soon as it opens.
+  final app = await start(tester, timezone: 'Europe/Rome', prepare: (s) {
+    s.routes['GET /v1/activities'] = _json(_page([
+      _item('a1', 'Inspection of the linac', 'in_progress'),
+      _item('s1@2026-10-26T09:00', 'Check the cooling', 'planned', planned: _now.add(const Duration(hours: 2)), series: 's1'),
+    ], {'in_progress': 1, 'planned': 1}));
+  });
   await app.go('/activities');
   await tester.pumpAndSettle();
   return app;
@@ -100,7 +101,7 @@ void main() {
   });
 
   testWidgets('capture is on the home screen', (tester) async {
-    final app = await start(tester, overrides: [deviceTimezoneProvider.overrideWith((_) async => 'Europe/Rome')]);
+    final app = await start(tester, timezone: 'Europe/Rome');
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('home-capture')), findsOneWidget);
     await app.tap('home-capture');
@@ -108,7 +109,7 @@ void main() {
     expect(find.textContaining('only the text is sent to ARGUS'), findsOneWidget);
   });
 
-  testWidgets('the cockpit lists the workspace activities needing attention, with their counts', (tester) async {
+  testWidgets('the workspace overview lists the workspace activities needing attention, with their counts', (tester) async {
     final app = await start(tester, prepare: (s) {
       s.serveOverview = true;
       s.routes['GET /v1/activities'] = _json({
@@ -116,9 +117,9 @@ void main() {
           _item('a2', 'Late check', 'planned', planned: _now.subtract(const Duration(days: 2)), overdue: true)]),
         'counts': {'in_progress': 1, 'overdue': 1, 'today': 0, 'done_today': 3, 'total': 2},
       });
-    }, overrides: [deviceTimezoneProvider.overrideWith((_) async => 'Europe/Rome')]);
-    await tester.pumpAndSettle();
-    final asked = _listings(app).single.queryParameters;
+    }, timezone: 'Europe/Rome');
+    await app.go('/overview');
+    final asked = _listings(app).where((u) => u.queryParameters['view'] == 'attention').single.queryParameters;
     expect(asked['view'], 'attention');
     expect(asked.containsKey('mine'), isFalse, reason: "the workspace's, not only mine");
     expect(find.byKey(const Key('cockpit-activities'), skipOffstage: false), findsOneWidget);

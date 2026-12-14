@@ -9,6 +9,7 @@ void main() {
       (tester) async {
     final r = await start(tester);
     await r.go('/asset/$ionPumpUid');
+    await r.tap('asset-tab-technical'); // labels are technical
     final historyReads = r.server.requests.where((q) => q.url.path.endsWith('/history')).length;
     final assetReads = r.server.requests.where((q) => q.url.path == '/v1/assets/$ionPumpUid').length;
 
@@ -35,6 +36,7 @@ void main() {
   testWidgets('a serial is read from the label in front of you', (tester) async {
     final r = await start(tester);
     await r.go('/asset/$ionPumpUid');
+    await r.tap('asset-tab-technical'); // labels are technical
     await r.tap('label-add');
     await tester.tap(find.byKey(const Key('label-type')));
     await tester.pumpAndSettle();

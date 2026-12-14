@@ -34,11 +34,12 @@ void main() {
   testWidgets('a model shows one Vendor, and one not listed is added from the form and saved as the reference', (tester) async {
     final r = await start(tester);
     await r.go('/asset/pm-linked');
+    await r.tap('asset-tab-technical'); // attributes and the vendor are technical
     await tester.scrollUntilVisible(find.text('Model code'), 300,
-        scrollable: find.descendant(of: find.byKey(const Key('asset-body-list')), matching: find.byType(Scrollable)).first);
+        scrollable: find.descendant(of: find.byKey(const Key('asset-technical-list')), matching: find.byType(Scrollable)).first);
     expect(find.text('Supplied by'), findsNothing);
     expect(find.text('Vendor'), findsOneWidget);
-    await tester.drag(find.byKey(const Key('asset-body-list')), const Offset(0, 5000));
+    await tester.drag(find.byKey(const Key('asset-technical-list')), const Offset(0, 5000));
     await tester.pumpAndSettle();
     await r.tap('asset-edit');
     expect(find.text('Supplied by'), findsNothing);

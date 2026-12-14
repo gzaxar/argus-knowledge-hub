@@ -11,6 +11,7 @@ import '../../domain/capture.dart';
 import '../../widgets/common.dart';
 import '../../widgets/rich_content.dart';
 import '../shell/app_shell.dart';
+import '../shell/section_header.dart' show ShellScanButton;
 import 'voice.dart';
 import 'voice_orb.dart';
 import 'voice_turns.dart';
@@ -22,8 +23,17 @@ import '../../widgets/pick_photo.dart';
 ///
 /// Hands-free: answers are read aloud and, after one is read, the app listens for the next
 /// question, until the person says nothing or turns it off.
+///
+/// Opened from a record ([contextUid], with the server and workspace it was opened in), the record is the
+/// conversation's context: shown, removable, loaded from the server — never named from the link — and referred to
+/// in each question by its uid, key and name. It is a reference for the assistant, not a filter on what it may
+/// look up.
 class AskScreen extends ConsumerStatefulWidget {
-  const AskScreen({super.key});
+  const AskScreen({super.key, this.contextUid, this.contextWorkspace, this.contextServer});
+
+  final String? contextUid;
+  final String? contextWorkspace;
+  final String? contextServer;
 
   @override
   ConsumerState<AskScreen> createState() => _AskScreenState();
@@ -40,6 +50,18 @@ class _AskScreenState extends ConsumerState<AskScreen> with WidgetsBindingObserv
   String? _preparing; // a recording being transcribed, a photo being read
   final _files = <AskFile>[]; // photos and screenshots read for the next question
 
+  /// The conversation now on screen: what arrives for an earlier one (an answer, a file being read, a context
+  /// being loaded) is dropped.
+  int _epoch = 0;
+
+  /// The record asked about: requested ([_contextUid]), then loaded and checked ([_context]), or why not.
+  String? _contextUid;
+  ({String uid, String key, String name})? _context;
+  String? _contextError;
+
+  /// Ask is on screen: its tab chosen and nothing over it.
+  bool get _visible => mounted && TickerMode.valuesOf(context).enabled && (ModalRoute.of(context)?.isCurrent ?? true);
+
   late final Voice _voice;
   /// Hands-free: the turns of a spoken conversation (voice_turns.dart), shown by the orb.
   late final VoiceTurns _hands;
@@ -54,7 +76,66 @@ class _AskScreenState extends ConsumerState<AskScreen> with WidgetsBindingObserv
     _hands = VoiceTurns(voice: _voice, ask: _askAloud, onShowSource: _showSources, language: locale == 'it' ? 'it' : 'en')
       ..addListener(_handsChanged);
     WidgetsBinding.instance.addObserver(this);
+    if (widget.contextUid != null) _setContext(widget.contextUid);
   }
+
+  @override
+  void didUpdateWidget(AskScreen old) {
+    super.didUpdateWidget(old);
+    // Opened again from another record: a new conversation about it.
+    if (widget.contextUid != null &&
+        (widget.contextUid != old.contextUid || widget.contextWorkspace != old.contextWorkspace ||
+            widget.contextServer != old.contextServer)) {
+      _setContext(widget.contextUid);
+    }
+  }
+
+  /// Ask about a record (null: about nothing in particular) — a new conversation either way.
+  Future<void> _setContext(String? uid) async {
+    _newConversation();
+    final epoch = _epoch;
+    setState(() {
+      _contextUid = uid;
+      _context = null;
+      _contextError = null;
+    });
+    if (uid == null) return;
+    final session = ref.read(sessionProvider).value;
+    final server = Uri.tryParse(ref.read(activeConfigProvider).apiBase)?.host;
+    String? refused;
+    if (widget.contextServer != null && widget.contextServer != server) {
+      refused = 'This record was opened on another ARGUS server.';
+    } else if (widget.contextWorkspace != null && widget.contextWorkspace != session?.workspaceId) {
+      refused = 'This record was opened in another workspace: switch to it to ask about it.';
+    }
+    if (refused != null) {
+      setState(() => _contextError = refused);
+      return;
+    }
+    try {
+      final a = await ref.read(assetRepositoryProvider).detail(uid);
+      if (!mounted || epoch != _epoch || _contextUid != uid) return;
+      setState(() => _context = (uid: a.uid, key: a.key, name: a.name));
+    } on Problem catch (p) {
+      if (mounted && epoch == _epoch && _contextUid == uid) {
+        setState(() => _contextError = p.code == ProblemCode.notFound ? 'This record cannot be found here.' : p.message);
+      }
+    }
+  }
+
+  /// Asking about nothing in particular again: a new conversation, and the link without the record.
+  void _clearContext() {
+    _setContext(null);
+    if (widget.contextUid != null) context.go('/ask');
+  }
+
+  /// A question about the record waits for it to be loaded and checked.
+  bool get _blocked => _contextUid != null && _context == null;
+
+  /// The reference a question about the record carries, and shows.
+  String? get _reference => _context == null
+      ? null
+      : 'the record "${_context!.name}" (key ${_context!.key}, uid ${_context!.uid})';
 
   void _handsChanged() {
     if (mounted) setState(() {});
@@ -63,13 +144,27 @@ class _AskScreenState extends ConsumerState<AskScreen> with WidgetsBindingObserv
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Another tab, or a page over this one: hands-free stops — it never listens to a screen nobody sees.
-    if (!TickerMode.valuesOf(context).enabled && _hands.active) _hands.stop();
+    // Another tab, or a page over this one: Ask's own listening and speaking stop — it never listens to a screen
+    // nobody sees. Audio another screen started is not Ask's to stop.
+    if (!TickerMode.valuesOf(context).enabled) _stopOwnAudio();
+  }
+
+  /// Stop what Ask itself started: hands-free, a dictation, an answer being read aloud.
+  void _stopOwnAudio() {
+    if (_hands.active) _hands.stop();
+    if (_listening) {
+      _voice.stopListening();
+      _listening = false;
+    }
+    if (_speaking != null) {
+      _voice.quiet();
+      _speaking = null;
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && _hands.active) _hands.stop();
+    if (state != AppLifecycleState.resumed) _stopOwnAudio();
   }
 
   @override
@@ -79,8 +174,8 @@ class _AskScreenState extends ConsumerState<AskScreen> with WidgetsBindingObserv
       ..removeListener(_handsChanged)
       ..dispose();
     _answering?.cancel();
-    _voice.stopListening();
-    _voice.quiet();
+    if (_listening) _voice.stopListening();
+    if (_speaking != null) _voice.quiet();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -145,8 +240,16 @@ class _AskScreenState extends ConsumerState<AskScreen> with WidgetsBindingObserv
       done?.completeError(const AskFailure(TurnError.answer, 'Another question is being answered.'));
       return;
     }
+    if (_contextUid != null && _context == null) {
+      // About a record not loaded (yet, or at all): not asked as if about nothing.
+      done?.completeError(const AskFailure(TurnError.answer, 'The record is not available yet.'));
+      return;
+    }
     _input.clear();
-    final turn = AskTurn(question: question, files: files);
+    final about = _reference;
+    final turn = AskTurn(question: question, files: files, about: about);
+    final sent = about == null ? question : 'About $about: $question';
+    final epoch = _epoch;
     setState(() {
       _turns.add(turn);
       if (files.isNotEmpty) _files.clear();
@@ -154,9 +257,9 @@ class _AskScreenState extends ConsumerState<AskScreen> with WidgetsBindingObserv
     _toBottom();
     _answering = ref
         .read(askRepositoryProvider)
-        .ask(question, conversationId: _conversationId, voice: done != null, files: files)
+        .ask(sent, conversationId: _conversationId, voice: done != null, files: files)
         .listen(
-      (e) => setState(() {
+      (e) => epoch != _epoch || !mounted ? null : setState(() {
         switch (e) {
           case AskConversationStarted(:final id):
             _conversationId = id;
@@ -176,7 +279,7 @@ class _AskScreenState extends ConsumerState<AskScreen> with WidgetsBindingObserv
         _toBottom();
       }),
       onError: (Object e) {
-        if (mounted) {
+        if (mounted && epoch == _epoch) {
           setState(() {
             _answering = null; // cancelOnError: onDone does not follow
             turn
@@ -190,7 +293,7 @@ class _AskScreenState extends ConsumerState<AskScreen> with WidgetsBindingObserv
         }
       },
       onDone: () {
-        if (mounted) {
+        if (mounted && epoch == _epoch) {
           setState(() {
             _answering = null;
             turn.stopped ??= 'failed';
@@ -233,15 +336,17 @@ class _AskScreenState extends ConsumerState<AskScreen> with WidgetsBindingObserv
       return;
     }
     if (!await _voice.canListen()) {
-      if (mounted) {
+      if (mounted && _visible) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Speech recognition is not available. Allow the microphone for ARGUS Field in the '
                 "phone's settings.")));
       }
       return;
     }
-    await _voice.quiet();
-    if (!mounted) return;
+    // The permission may have been asked meanwhile: Ask may no longer be the screen in front.
+    if (!_visible) return;
+    if (_speaking != null) await _voice.quiet();
+    if (!_visible) return;
     setState(() {
       _listening = true;
       _speaking = null;
@@ -262,20 +367,26 @@ class _AskScreenState extends ConsumerState<AskScreen> with WidgetsBindingObserv
       return;
     }
     if (_listening) await _voice.stopListening();
-    await _voice.quiet();
+    if (_speaking != null) await _voice.quiet();
+    if (!_visible) return;
     setState(() {
       _listening = false;
       _speaking = null;
     });
     await _hands.start();
+    // Its microphone permission may have been asked meanwhile, and Ask left: it never listens unseen.
+    if (!_visible && _hands.active) await _hands.stop();
   }
 
   void _newConversation() {
-    _stop();
-    _voice.quiet();
+    _epoch++;
+    if (_busy) _stop();
+    if (_speaking != null) _voice.quiet();
     _hands.reset();
     setState(() {
       _turns.clear();
+      _files.clear();
+      _preparing = null;
       _conversationId = null;
       _speaking = null;
     });
@@ -288,10 +399,15 @@ class _AskScreenState extends ConsumerState<AskScreen> with WidgetsBindingObserv
       builder: (_) => const _History(),
     );
     if (picked == null || !mounted) return;
+    final epoch = _epoch;
     try {
       final turns = await ref.read(askRepositoryProvider).conversation(picked.id);
-      _stop();
-      _hands.reset();
+      if (!mounted || epoch != _epoch) return;
+      // An earlier conversation is about what it was about: the record context goes.
+      _newConversation();
+      _contextUid = null;
+      _context = null;
+      _contextError = null;
       setState(() {
         _turns
           ..clear()
@@ -318,17 +434,19 @@ class _AskScreenState extends ConsumerState<AskScreen> with WidgetsBindingObserv
             isSelected: _handsFree,
             icon: const Icon(Icons.headset_off_outlined),
             selectedIcon: const Icon(Icons.headset_mic),
-            onPressed: _toggleHandsFree,
+            onPressed: _blocked && !_handsFree ? null : _toggleHandsFree,
           ),
           IconButton(
               key: const Key('ask-history'),
               tooltip: 'Earlier conversations',
               icon: const Icon(Icons.history),
               onPressed: _history),
+          const ShellScanButton(),
           IconButton(
               key: const Key('ask-new'),
               tooltip: 'New conversation',
               icon: const Icon(Icons.add_comment_outlined),
+              // A new conversation keeps the record asked about; removing the record starts one too.
               onPressed: _turns.isEmpty ? null : _newConversation),
         ],
       ),
@@ -426,14 +544,16 @@ class _AskScreenState extends ConsumerState<AskScreen> with WidgetsBindingObserv
         }
         final photo = await ref.read(photoSourceProvider).take(fromGallery: action == 'ask-image');
         if (photo == null || !mounted) return;
+        final epoch = _epoch;
         setState(() => _preparing = 'Reading what it shows…');
         try {
           final file = await ref.read(askRepositoryProvider).readFile(photo);
-          if (mounted) setState(() => _files.add(file));
+          // Read for the conversation it was chosen in: not one started since.
+          if (mounted && epoch == _epoch) setState(() => _files.add(file));
         } on Problem catch (p) {
-          _say(p.message);
+          if (mounted && epoch == _epoch) _say(p.message);
         } finally {
-          if (mounted) setState(() => _preparing = null);
+          if (mounted && epoch == _epoch) setState(() => _preparing = null);
         }
     }
   }
@@ -497,6 +617,27 @@ class _AskScreenState extends ConsumerState<AskScreen> with WidgetsBindingObserv
                 Text(_preparing!, key: const Key('ask-preparing')),
               ]),
             ),
+          if (_contextUid != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: InputChip(
+                  key: const Key('ask-context'),
+                  avatar: _context == null && _contextError == null
+                      ? const SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                      : Icon(_contextError != null ? Icons.error_outline : Icons.memory, size: 16),
+                  label: Text(
+                    _context != null
+                        ? 'About ${[_context!.key, _context!.name].where((x) => x.isNotEmpty).join(' — ')}'
+                        : _contextError ?? 'Loading the record…',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  deleteButtonTooltipMessage: 'Ask about nothing in particular',
+                  onDeleted: _clearContext,
+                ),
+              ),
+            ),
           if (_files.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
@@ -524,7 +665,7 @@ class _AskScreenState extends ConsumerState<AskScreen> with WidgetsBindingObserv
               minLines: 1,
               maxLines: 4,
               textInputAction: TextInputAction.send,
-              onSubmitted: (_) => _send(),
+              onSubmitted: (_) => _blocked ? null : _send(),
               decoration: InputDecoration(
                 hintText: _listening ? 'Listening…' : 'Ask about equipment, tickets, procedures',
                 border: const OutlineInputBorder(),
@@ -537,13 +678,14 @@ class _AskScreenState extends ConsumerState<AskScreen> with WidgetsBindingObserv
             tooltip: _listening ? 'Stop listening' : 'Speak',
             style: _listening ? IconButton.styleFrom(backgroundColor: scheme.errorContainer) : null,
             icon: Icon(_listening ? Icons.mic : Icons.mic_none),
-            onPressed: _busy ? null : _listen,
+            onPressed: _busy || _blocked ? null : _listen,
           ),
           _busy
               ? IconButton.filled(
                   key: const Key('ask-stop'), tooltip: 'Stop', icon: const Icon(Icons.stop), onPressed: _stop)
               : IconButton.filled(
-                  key: const Key('ask-send'), tooltip: 'Ask', icon: const Icon(Icons.send), onPressed: _send),
+                  key: const Key('ask-send'), tooltip: 'Ask', icon: const Icon(Icons.send),
+                  onPressed: _blocked ? null : _send),
           ]),
         ]),
       ),
@@ -639,6 +781,13 @@ class _TurnView extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(16)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            if (turn.about != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text('About ${turn.about}',
+                    key: const Key('ask-turn-about'),
+                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onPrimaryContainer)),
+              ),
             if (turn.question.isNotEmpty) Text(turn.question, style: TextStyle(color: scheme.onPrimaryContainer)),
             for (final f in turn.files)
               Row(mainAxisSize: MainAxisSize.min, children: [

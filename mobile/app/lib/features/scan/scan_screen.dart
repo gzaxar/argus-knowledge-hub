@@ -58,6 +58,15 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
   bool _reading = false;
 
+  /// The other ways to capture: the camera is stopped first — one camera at a time, and none left running.
+  Future<void> _toAcquire() async {
+    _handling = true;
+    try {
+      await _controller.stop();
+    } catch (_) {}
+    if (mounted) context.pushReplacement('/acquire');
+  }
+
   /// A photo of the printed text, read on the device; the values that look like a label are looked up in
   /// turn, and the first that finds a record opens it. None found: the person chooses what to look up.
   Future<void> _readText() async {
@@ -155,6 +164,14 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
             icon: const Icon(Icons.flashlight_on_outlined),
             onPressed: () => _controller.toggleTorch(),
           ),
+          // Choosing a label for something (pick) stays a choice: no way out to the other workflows.
+          if (!widget.pick)
+            IconButton(
+              key: const Key('scan-acquire'),
+              tooltip: 'Other ways to capture',
+              icon: const Icon(Icons.add_a_photo_outlined),
+              onPressed: _toAcquire,
+            ),
         ],
       ),
       body: Column(children: [

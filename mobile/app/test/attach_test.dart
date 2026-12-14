@@ -29,8 +29,9 @@ void main() {
   testWidgets('a recorded note and where I am are attached to equipment', (tester) async {
     final r = await start(tester);
     await r.go('/asset/$ionPumpUid');
+    await r.tap('asset-tab-technical'); // files are technical
     await tester.dragUntilVisible(
-        find.byKey(const Key('asset-attach')), find.byKey(const Key('asset-body-list')), const Offset(0, -300));
+        find.byKey(const Key('asset-attach')), find.byKey(const Key('asset-technical-list')), const Offset(0, -300));
 
     await r.tap('asset-attach');
     await r.tap('attach-audio');

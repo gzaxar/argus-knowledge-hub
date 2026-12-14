@@ -10,9 +10,7 @@ import '../domain/capture.dart' show DocumentSeed;
 import '../domain/models.dart' show RecordKind;
 import '../features/census/census_screens.dart';
 import '../features/ask/ask_screen.dart';
-import '../features/assets/asset_list_screen.dart';
 import '../features/graph/graph_record_screen.dart';
-import '../features/graph/graph_screen.dart';
 import '../features/search/query_screen.dart';
 import '../features/places/location_reviews_screen.dart';
 import '../features/places/map_screen.dart';
@@ -34,15 +32,18 @@ import '../features/auth/update_screen.dart';
 import '../features/auth/workspace_screen.dart';
 import '../features/diagnostics/diagnostics_screen.dart';
 import '../features/documents/document_screen.dart';
-import '../features/documents/document_list_screen.dart';
 import '../features/documents/document_write_screen.dart';
 import '../features/documents/document_reshape_screen.dart';
-import '../features/activities/activities_screen.dart';
 import '../features/activities/activity_screen.dart';
 import '../features/activities/capture_screen.dart';
 import '../features/tickets/ticket_edit_screen.dart';
-import '../features/tickets/ticket_list_screen.dart';
 import '../features/home/home_screen.dart';
+import '../features/home/workspace_overview_screen.dart';
+import '../features/capture/capture_hub_screen.dart';
+import '../features/explore/explore_screen.dart';
+import '../features/knowledge/knowledge_screen.dart';
+import '../features/shell/section_header.dart' show FieldSessionBoundary, linkOf;
+import '../features/work/work_screen.dart';
 import '../features/records/asset_edit_screen.dart';
 import '../features/records/asset_screen.dart';
 import '../features/records/resolve_screen.dart';
@@ -56,6 +57,9 @@ String? safeReturn(String? from) {
   if (from.startsWith('/signin') || from.startsWith('/splash') || from.startsWith('/update')) return null;
   return from;
 }
+
+/// A destination's page: the same key for all its routes, so the page — and what it retains — is kept.
+Page<void> _hub(String id, Widget child) => NoTransitionPage<void>(key: ValueKey('hub-$id'), child: child);
 
 final _uid = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 bool isUid(String s) => _uid.hasMatch(s);
@@ -104,19 +108,49 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
           path: '/workspace',
           builder: (_, st) => WorkspaceScreen(returnTo: safeReturn(st.uri.queryParameters['from']))),
-      // The six destinations of the navigation bar, each keeping its place (features/shell/app_shell.dart).
-      StatefulShellRoute.indexedStack(
+      // The five destinations (features/shell/app_shell.dart), each keeping its place. A destination's routes share
+      // one page, so a link to one of its modes (/tickets, /documents?status=…, /assets?inside=…) updates the
+      // destination in place, its retained modes, searches and filters kept.
+      StatefulShellRoute(
         builder: (_, _, shell) => AppShell(shell: shell),
+        navigatorContainerBuilder: shellBranches,
         branches: [
-          StatefulShellBranch(routes: [GoRoute(path: '/', builder: (_, _) => const HomeScreen())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/tickets', builder: (_, _) => const TicketListScreen())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/documents', builder: (_, st) => DocumentListScreen(status: st.uri.queryParameters['status']))]),
-          StatefulShellBranch(routes: [GoRoute(path: '/assets', builder: (_, st) => AssetListScreen(
-              inside: st.uri.queryParameters['inside'], insideName: st.uri.queryParameters['in']))]),
-          StatefulShellBranch(routes: [GoRoute(path: '/graph', builder: (_, _) => const GraphScreen())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/ask', builder: (_, _) => const AskScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/', builder: (_, _) => const FieldSessionBoundary(child: HomeScreen()))]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/explore', pageBuilder: (_, st) => _hub('explore', ExploreScreen(
+                mode: st.uri.queryParameters['mode'], link: linkOf(st)))),
+            GoRoute(path: '/assets', pageBuilder: (_, st) => _hub('explore', ExploreScreen(
+                mode: 'assets', inside: st.uri.queryParameters['inside'], insideName: st.uri.queryParameters['in'],
+                link: linkOf(st)))),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/work', pageBuilder: (_, st) => _hub('work', WorkScreen(
+                mode: st.uri.queryParameters['mode'], link: linkOf(st)))),
+            GoRoute(path: '/activities', pageBuilder: (_, st) => _hub('work', WorkScreen(
+                mode: 'activities', link: linkOf(st)))),
+            GoRoute(path: '/tickets', pageBuilder: (_, st) => _hub('work', WorkScreen(
+                mode: 'tickets', link: linkOf(st)))),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/knowledge', pageBuilder: (_, st) => _hub('knowledge', KnowledgeScreen(
+                mode: st.uri.queryParameters['mode'], status: st.uri.queryParameters['status'],
+                link: linkOf(st)))),
+            GoRoute(path: '/documents', pageBuilder: (_, st) => _hub('knowledge', KnowledgeScreen(
+                mode: 'documents', status: st.uri.queryParameters['status'], link: linkOf(st)))),
+            GoRoute(path: '/graph', pageBuilder: (_, st) => _hub('knowledge', KnowledgeScreen(
+                mode: 'graph', link: linkOf(st)))),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/ask', pageBuilder: (_, st) => _hub('ask', FieldSessionBoundary(
+                child: AskScreen(
+                    contextUid: st.uri.queryParameters['asset'],
+                    contextWorkspace: st.uri.queryParameters['ws'],
+                    contextServer: st.uri.queryParameters['server'])))),
+          ]),
         ],
       ),
+      GoRoute(path: '/overview', builder: (_, _) => const WorkspaceOverviewScreen()),
+      GoRoute(path: '/acquire', builder: (_, _) => const CaptureHubScreen()),
       GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
       GoRoute(
           path: '/graph/:kind/:uid',
@@ -174,7 +208,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           path: '/capture',
           builder: (_, st) => CaptureScreen(
               assetUid: st.uri.queryParameters['asset'], assetLabel: st.uri.queryParameters['label'])),
-      GoRoute(path: '/activities', builder: (_, _) => const ActivitiesScreen()),
       GoRoute(path: '/census', builder: (_, _) => const CensusListScreen()),
       GoRoute(path: '/census/:uid', builder: (_, st) => CensusScreen(uid: st.pathParameters['uid']!)),
       GoRoute(

@@ -81,11 +81,15 @@ class Running {
   }
 }
 
+/// The time zone every test runs in (deviceTimezoneProvider).
+const testTimezone = 'UTC';
+
 Future<Running> start(WidgetTester tester,
     {Map<String, String> stored = signedIn,
     List<Override> overrides = const [],
     AppConfig config = testConfig,
     bool askPhotoSource = false,
+    String timezone = testTimezone,
     void Function(FakeArgus server)? prepare}) async {
   FlutterSecureStorage.setMockInitialValues(Map.of(stored));
   await tester.binding.setSurfaceSize(const Size(420, 1400));
@@ -108,6 +112,8 @@ Future<Running> start(WidgetTester tester,
       mediaSourceProvider.overrideWithValue(media),
       phoneNotifierProvider.overrideWithValue(FakePhoneNotifier()),
       mapTilesProvider.overrideWithValue(null), // no tile server in a test: the shapes alone
+      // "Today" in a fixed time zone, without the platform plugin: the same answer on every machine.
+      deviceTimezoneProvider.overrideWith((_) async => timezone),
       ...overrides,
     ],
     child: const ArgusFieldApp(),

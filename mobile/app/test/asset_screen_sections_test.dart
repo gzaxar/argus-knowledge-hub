@@ -8,6 +8,7 @@ void main() {
   testWidgets('a record shows what it connects to, grouped by relation, and opens as a graph', (tester) async {
     final r = await start(tester);
     await r.go('/asset/$positionUid');
+    await r.tap('asset-tab-relations');
 
     // Connections: the two inbound edges the fixture carries, grouped under their relation names. (Its
     // files, comments and history are covered at the data level in repositories_test.dart — fetched by
@@ -28,7 +29,8 @@ void main() {
   testWidgets('a reference attribute is shown by the name of what it points at, and opens it', (tester) async {
     final r = await start(tester);
     await r.go('/asset/$ionPumpUid');
-    await tester.drag(find.byKey(const Key('asset-body-list')), const Offset(0, -2000));
+    await r.tap('asset-tab-technical'); // attributes, references among them, are technical
+    await tester.drag(find.byKey(const Key('asset-technical-list')), const Offset(0, -2000));
     await tester.pumpAndSettle();
 
     expect(find.text('Instance of'), findsOneWidget);

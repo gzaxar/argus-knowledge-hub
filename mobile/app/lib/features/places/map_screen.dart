@@ -12,6 +12,7 @@ import '../../domain/models.dart';
 import '../../widgets/common.dart';
 import '../../widgets/place_map.dart';
 import '../capture/media_source.dart' show readPlace;
+import '../shell/section_header.dart';
 
 /// The records with a location, on a map: positions as dots, routes (cables, pipes, beamlines) as lines and
 /// outlines (buildings, halls, rooms, zones) as areas — those the person may see, loaded for the part of the map
@@ -70,6 +71,18 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         ..sort((a, b) => _order(b.shape.role).compareTo(_order(a.shape.role)));
       if (hits.isNotEmpty && mounted) _goTo(hits.first);
     } catch (_) {/* the map stays where it is */}
+  }
+
+  @override
+  void didUpdateWidget(MapScreen old) {
+    super.didUpdateWidget(old);
+    // A direct link with other parameters (/map?focus=…, ?lat=…&lon=…) moves the map there; the same map without
+    // them (Explore's own) keeps the view the person left it in.
+    if (!_mapReady) return;
+    if (widget.center != null && (widget.center != old.center || widget.zoom != old.zoom)) {
+      _map.move(widget.center!, widget.zoom ?? _map.camera.zoom);
+    }
+    if (widget.focus != null && widget.focus != old.focus) _goToFocus();
   }
 
   static int _order(String role) => switch (role) { 'outline' => 0, 'route' => 1, _ => 2 };
@@ -221,7 +234,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     final items = [for (final f in shown) (shape: f.shape, colour: layerColour(f.layer), value: f)];
     final lit = [for (final f in shown) if (f.target.uid == _focus) f];
     return Scaffold(
-      appBar: AppBar(title: const Text('Map'), actions: [
+      appBar: fieldSectionAppBar(context, title: const Text('Map'), actions: [
         IconButton(key: const Key('map-find'), tooltip: 'Find on the map', icon: const Icon(Icons.search), onPressed: _find),
         IconButton(key: const Key('map-layers'), tooltip: 'Layers', icon: const Icon(Icons.layers_outlined), onPressed: _layers),
       ]),

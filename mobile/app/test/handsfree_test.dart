@@ -106,7 +106,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(VoiceOrb), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('nav-documents')));
+    await tester.tap(find.byKey(const Key('nav-knowledge')));
     await tester.pumpAndSettle(); // settles: off screen, nothing ticks
     expect(voice.stops, greaterThan(0), reason: 'the microphone is closed');
     await tester.tap(find.byKey(const Key('nav-ask')));

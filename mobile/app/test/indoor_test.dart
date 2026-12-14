@@ -94,7 +94,7 @@ void main() {
 
   testWidgets('the equipment list is narrowed to what is in a chosen place', (tester) async {
     final app = await start(tester);
-    await app.tap('nav-assets');
+    await app.go('/assets');
     await app.tap('assets-where');
     await app.tap('place-choice-room-12');
     expect(find.text('In Room 12'), findsOneWidget);

@@ -748,6 +748,18 @@ final planImageProvider = FutureProvider.autoDispose.family<Uint8List, String>((
 /// The features of the current workspace (map, equipment, beam model…); null while unknown — everything is
 /// offered then, as before, so an older server or a slow answer hides nothing.
 final capabilitiesRepositoryProvider = Provider((ref) => CapabilitiesRepository(ref.watch(apiServiceProvider)));
+/// Who works where: the server, the workspace and the signed-in identity — not the token, so a refresh keeps it.
+/// What a screen retains (results, filters, a selected tab, a scroll position) is kept per scope, and forgotten
+/// when it changes.
+final fieldScopeProvider = Provider<String>((ref) {
+  final apiBase = ref.watch(activeConfigProvider.select((c) => c.apiBase));
+  final who = ref.watch(sessionProvider.select((s) {
+    final v = s.value;
+    return v == null ? null : (v.workspaceId, v.authType, v.provider, v.deviceId, v.userLabel);
+  }));
+  return '$apiBase|${who?.$1}|${who?.$2}|${who?.$3}|${who?.$4}|${who?.$5}';
+});
+
 final workspaceFeaturesProvider = FutureProvider<Set<String>?>((ref) async {
   final ws = ref.watch(workspaceIdProvider);
   if (ws == null) return null;

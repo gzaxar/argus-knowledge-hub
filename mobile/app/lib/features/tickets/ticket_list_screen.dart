@@ -10,6 +10,7 @@ import '../../widgets/common.dart';
 import '../../widgets/sort_menu.dart';
 import '../../widgets/type_tree.dart';
 import '../shell/app_shell.dart';
+import '../shell/section_header.dart';
 
 enum _Show { open, mine, all }
 
@@ -56,7 +57,8 @@ class _TicketListScreenState extends ConsumerState<TicketListScreen> {
     }
     final inType = _type == null || tree == null ? null : tree.subtree(_type!);
     return Scaffold(
-      appBar: AppBar(
+      appBar: fieldSectionAppBar(
+        context,
         leading: const ShellMenuButton(),
         title: const Text('Tickets'),
         actions: [SortMenu(order: _order, onChanged: (o) => setState(() => _order = o))],

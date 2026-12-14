@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/providers.dart';
 import '../../widgets/related_by_meaning.dart';
 import '../shell/app_shell.dart';
+import '../shell/section_header.dart';
 
 /// The knowledge graph: start from a piece of equipment, a ticket or a document and walk what it is connected
 /// to — by the relations people made, and by what the written knowledge says is about the same thing.
@@ -29,7 +30,7 @@ class _GraphScreenState extends ConsumerState<GraphScreen> {
   Widget build(BuildContext context) {
     final r = _q.length < 2 ? null : ref.watch(searchProvider(_q));
     return Scaffold(
-      appBar: AppBar(leading: const ShellMenuButton(), title: const Text('Knowledge graph')),
+      appBar: fieldSectionAppBar(context, leading: const ShellMenuButton(), title: const Text('Knowledge graph')),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),

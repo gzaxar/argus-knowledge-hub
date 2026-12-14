@@ -73,8 +73,7 @@ Map<String, Object?> _proposal({
 Future<Running> _capture(WidgetTester tester, List<String> heard) async {
   final app = await start(tester, overrides: [
     voiceProvider.overrideWithValue(SpeakingVoice(heard)),
-    deviceTimezoneProvider.overrideWith((_) async => 'Europe/Rome'),
-  ]);
+  ], timezone: 'Europe/Rome');
   app.server.routes['POST /v1/issues'] = _json({'uid': 'x'}, 201);
   await app.go('/capture');
   await tester.pumpAndSettle();

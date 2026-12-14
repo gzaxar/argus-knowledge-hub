@@ -7,44 +7,97 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
 import '../home/home_screen.dart' show signOut;
+import 'section_header.dart' show HiddenWhenInactive;
 
-/// The app's frame: six destinations along the bottom, each keeping its place while another is open, and a
-/// drawer for everything about the person and the app rather than the records — account and workspace,
-/// settings, about, help. A record opened from any of them covers the frame, as a page of its own.
+/// The app's frame: five destinations — Home, Explore, Work, Knowledge, Ask — each keeping its place while another
+/// is open, along the bottom on a phone and in a rail at the side on a window at least 840 × 480; and a drawer for
+/// the person and the app — account and workspace, settings, about, help. A record opened from any of them covers
+/// the frame, as a page of its own.
 class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.shell});
 
   final StatefulNavigationShell shell;
 
   static const destinations = [
-    (key: 'nav-home', icon: Icons.dashboard_outlined, selected: Icons.dashboard, label: 'Home'),
-    (key: 'nav-tickets', icon: Icons.confirmation_number_outlined, selected: Icons.confirmation_number, label: 'Tickets'),
-    (key: 'nav-documents', icon: Icons.description_outlined, selected: Icons.description, label: 'Docs'),
-    (key: 'nav-assets', icon: Icons.memory_outlined, selected: Icons.memory, label: 'Assets'),
-    (key: 'nav-graph', icon: Icons.hub_outlined, selected: Icons.hub, label: 'Graph'),
+    (key: 'nav-home', icon: Icons.home_outlined, selected: Icons.home, label: 'Home'),
+    (key: 'nav-explore', icon: Icons.explore_outlined, selected: Icons.explore, label: 'Explore'),
+    (key: 'nav-work', icon: Icons.handyman_outlined, selected: Icons.handyman, label: 'Work'),
+    (key: 'nav-knowledge', icon: Icons.menu_book_outlined, selected: Icons.menu_book, label: 'Knowledge'),
     (key: 'nav-ask', icon: Icons.smart_toy_outlined, selected: Icons.smart_toy, label: 'Ask'),
   ];
 
+  /// A rail at the side from this window size up (Material's expanded width, and room for its destinations).
+  static bool wide(Size size) => size.width >= 840 && size.height >= 480;
+
+  void _go(int i) => shell.goBranch(i, initialLocation: i == shell.currentIndex);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final body = _NewsWhileOpen(child: shell);
+    if (wide(MediaQuery.sizeOf(context))) {
+      return Scaffold(
+        key: shellScaffoldKey,
+        drawer: const AppDrawer(),
+        body: Row(children: [
+          SafeArea(
+            right: false,
+            child: SingleChildScrollView(
+              child: IntrinsicHeight(
+                child: NavigationRail(
+                  key: const Key('nav-rail'),
+                  selectedIndex: shell.currentIndex,
+                  labelType: NavigationRailLabelType.all,
+                  onDestinationSelected: _go,
+                  destinations: [
+                    for (final d in destinations)
+                      NavigationRailDestination(
+                          icon: Icon(d.icon, key: Key(d.key)), selectedIcon: Icon(d.selected), label: Text(d.label)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const VerticalDivider(width: 1),
+          Expanded(child: body),
+        ]),
+      );
+    }
     return Scaffold(
       key: shellScaffoldKey,
       drawer: const AppDrawer(),
-      body: _NewsWhileOpen(child: shell),
-      bottomNavigationBar: NavigationBar(
-        key: const Key('nav-bar'),
-        selectedIndex: shell.currentIndex,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        onDestinationSelected: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
-        destinations: [
-          for (final d in destinations)
-            NavigationDestination(
-                key: Key(d.key), icon: Icon(d.icon), selectedIcon: Icon(d.selected), label: d.label),
-        ],
+      body: body,
+      // Enlarged text grows the labels up to where five still fit side by side; the pages themselves follow it
+      // all the way.
+      bottomNavigationBar: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.4,
+        child: NavigationBar(
+          key: const Key('nav-bar'),
+          selectedIndex: shell.currentIndex,
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          onDestinationSelected: _go,
+          destinations: [
+            for (final d in destinations)
+              NavigationDestination(
+                  key: Key(d.key), icon: Icon(d.icon), selectedIcon: Icon(d.selected), label: d.label),
+          ],
+        ),
       ),
     );
   }
 }
+
+/// The destinations' navigators, one shown: those hidden kept as they were, without focus, tickers or Heroes
+/// (StatefulShellRoute's navigatorContainerBuilder).
+Widget shellBranches(BuildContext context, StatefulNavigationShell shell, List<Widget> children) => IndexedStack(
+      index: shell.currentIndex,
+      children: [
+        for (final (i, child) in children.indexed)
+          Offstage(
+            offstage: i != shell.currentIndex,
+            child: HiddenWhenInactive(active: i == shell.currentIndex, child: child),
+          ),
+      ],
+    );
 
 /// The frame's scaffold, so a destination's own app bar can open the drawer that belongs to the frame.
 final shellScaffoldKey = GlobalKey<ScaffoldState>();
@@ -108,7 +161,8 @@ class AppDrawer extends ConsumerWidget {
         }),
         const Divider(indent: 28, endIndent: 28),
         const _Section('App'),
-        _Item('drawer-activities', Icons.event_note_outlined, 'Activities', () => open('/activities')),
+        _Item('drawer-overview', Icons.insights_outlined, 'Workspace overview', () => open('/overview')),
+        _Item('drawer-acquire', Icons.add_a_photo_outlined, 'Capture and acquire', () => open('/acquire')),
         _Item('drawer-capture', Icons.mic_none, 'Capture by voice', () => open('/capture')),
         _Item('drawer-query', Icons.manage_search, 'Advanced query', () => open('/query')),
         if (hasMap) ...[
