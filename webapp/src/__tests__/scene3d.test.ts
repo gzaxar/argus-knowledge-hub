@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlanSceneView } from "../api/client";
-import { BEAM_Y, DESK, floorSlabs, RACK, U_M, anchors, arc, deskParts, drawnRelations, elementParts, pipeSegments, relationColour, turnOf, unitBox } from "../lib/scene3d";
+import { BEAM_Y, DESK, floorSlabs, planPointOf, turned, RACK, U_M, anchors, arc, deskParts, drawnRelations, elementParts, pipeSegments, relationColour, turnOf, unitBox } from "../lib/scene3d";
 
 const v = {
   metres_per_px: 0.1,
@@ -114,5 +114,16 @@ describe("an upper floor", () => {
                    { at: [0, 0] as [number, number], floor: 0 }];
     expect(floorSlabs(items, [])).toEqual([{ floor: 4, x0: 9, x1: 15, z0: 4, z1: 8 }]);
     expect(floorSlabs(items, [4])).toEqual([]);
+  });
+});
+
+describe("moving a record in 3D", () => {
+  it("takes the point of the plan under the floor, kept on the plan, and turns by steps", () => {
+    const v = { metres_per_px: 0.05, width_px: 400, height_px: 200 };
+    expect(planPointOf(v, 5, 2.5)).toEqual({ x: 100, y: 50 });
+    expect(planPointOf(v, -3, 50)).toEqual({ x: 0, y: 200 });
+    expect(turned(350, 15)).toBe(5);
+    expect(turned(undefined, -15)).toBe(345);
+    expect(turned(90, 180)).toBe(270);
   });
 });

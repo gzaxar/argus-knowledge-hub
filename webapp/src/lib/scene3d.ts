@@ -187,3 +187,15 @@ export function floorSlabs(items: { at: [number, number]; floor: number }[], roo
     z0: Math.min(...pts.map((p) => p[1])) - margin, z1: Math.max(...pts.map((p) => p[1])) + margin,
   }));
 }
+
+/** The point of the plan under a point of the floor (metres), kept on the plan: where a record moved in 3D goes. */
+export function planPointOf(v: Pick<PlanSceneView, "metres_per_px" | "width_px" | "height_px">, wx: number, wz: number):
+  { x: number; y: number } {
+  const clamp = (n: number, hi: number) => Math.round(Math.min(hi, Math.max(0, n)) * 10) / 10;
+  return { x: clamp(wx / v.metres_per_px, v.width_px), y: clamp(wz / v.metres_per_px, v.height_px) };
+}
+
+/** A facing turned by some degrees (clockwise), kept in 0–359. */
+export function turned(rotation: number | null | undefined, by: number): number {
+  return ((((rotation ?? 0) + by) % 360) + 360) % 360;
+}

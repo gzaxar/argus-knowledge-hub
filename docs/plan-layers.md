@@ -64,6 +64,13 @@ floor's. A room or an area placed by a point is on the *places* layer, with the 
 towards what the pointer is on; a double click goes to it (a rack, a unit, a room): the view then turns around it,
 close enough for it to fill the view.
 
+What is selected is tinted (an emissive copy of its materials, put back when another is chosen), in a pulsing
+translucent box, under a pin. `?focus=<uid>` (else `&in=<uid>`, the room or rack it is in) selects it and glides
+there. **Move it**, for those with `can_modify`, moves an item placed on this plan itself (not one shown `on_plan`):
+a click on the plane of its floor gives the plan point (`planPointOf`, kept on the plan), the turn buttons its
+`rotation`; **Save** is `PUT /v1/assets/{uid}/indoors` with its current place and level kept. The scene is not built
+again: the item keeps its new point in the page.
+
 Every record placed by a point faces a way: `rotation` (degrees clockwise from the plan's up, from the placement's
 `rotation_deg`, set with **Facing** when placing it; 0 when not said). The 3D view turns what it draws that way — a
 rack's front, a desk's front. A **workstation** (a record of type Workstation, or a type below it) is drawn as the
