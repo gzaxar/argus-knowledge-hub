@@ -663,7 +663,8 @@ class PlanInfo {
       this.northDeg,
       this.centreLat,
       this.centreLon,
-      this.placed = const []});
+      this.placed = const [],
+      this.rackOf = const {}});
 
   final PlanRef ref;
   final String mime; // image/png, image/jpeg or image/svg+xml
@@ -673,7 +674,27 @@ class PlanInfo {
   final bool onMap; // placed on the map: a point on it gives a position too
   final double? northDeg; // where true north points on the picture, clockwise from its top (placed on the map)
   final double? centreLat, centreLon; // its centre on the map: where the compass's declination is taken
-  final List<({String uid, String name, double x, double y})> placed;
+  /// What stands on it: placed on it, and — when it is placed on the map — what is placed on the plans of the
+  /// rooms it holds (or, for a room's plan, on the building's plan in that room), where it is.
+  final List<PlanPin> placed;
+
+  /// The rack each unit shown is in: a unit is found at its rack.
+  final Map<String, String> rackOf;
+}
+
+/// A record on a plan, at its point of the plan.
+class PlanPin {
+  const PlanPin({required this.uid, required this.name, required this.x, required this.y, this.type = '',
+      this.key, this.onPlan, this.rack = false});
+
+  final String uid;
+  final String name;
+  final String? key;
+  final String type;
+  final double x, y;
+  /// Placed on the plan of a room it holds (named here), shown where it is.
+  final String? onPlan;
+  final bool rack;
 }
 
 /// A record on the map: what it is and its shape there.

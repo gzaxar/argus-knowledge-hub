@@ -8,6 +8,7 @@ import { usePlanImage } from "../../components/PlanView";
 import { BEAM_Y, RACK, anchors, arc, bodyOf, deskParts, drawnRelations, elementParts, floorOf, floorSlabs, pipeSegments, planPointOf, relationColour, turnOf, turned, unitBox, type Part } from "../../lib/scene3d";
 import { LAYER_COLOUR } from "./PlanLayersPage";
 import { useRights } from "../../lib/permissions";
+import { isEmbedded } from "../../api/session";
 
 type Shown = "places" | "beamline" | "racks" | "fixed" | "devices" | "zones" | "paths";
 const SHOWN: { id: Shown; label: string }[] = [
@@ -50,6 +51,7 @@ export default function Plan3DPage() {
   const movingRef = useRef(moving);
   movingRef.current = moving;
   const rights = useRights();
+  const embedded = isEmbedded();   // inside ARGUS Field
   const queryClient = useQueryClient();
   const host = useRef<HTMLDivElement>(null);
   const world = useRef<{ groups: Record<string, THREE.Group>; relations: THREE.Group; select: THREE.BoxHelper;
@@ -514,13 +516,14 @@ export default function Plan3DPage() {
   const toggle = <T,>(set: Set<T>, x: T) => { const n = new Set(set); if (n.has(x)) n.delete(x); else n.add(x); return n; };
 
   return (
-    <div className="flex flex-col gap-3 p-4 sm:p-6">
+    <div className={`flex flex-col gap-3 ${embedded ? "p-2" : "p-4 sm:p-6"}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <h1 className="text-lg font-semibold text-slate-900">{v.name} · 3D</h1>
           <p className="text-sm text-slate-600">
+            {embedded ? <>One finger turns, two fingers zoom and move. Tap something to see what it is.</> : <>
             <Link to={`/plans/${v.uid}`} className="text-indigo-700 hover:underline">Back to the plan</Link>
-            {" · "}Drag to turn, scroll to zoom where you point, right-drag to move, double-click to go to something.
+            {" · "}Drag to turn, scroll to zoom where you point, right-drag to move, double-click to go to something.</>}
             {!v.scale_known && <span className="text-amber-700"> The plan is not placed on the map: its scale is assumed.</span>}
           </p>
         </div>
@@ -548,7 +551,7 @@ export default function Plan3DPage() {
         </div>
       )}
       <div className="grid gap-3 lg:grid-cols-[1fr_18rem]">
-        <div ref={host} className={`relative h-[68vh] min-h-[22rem] overflow-hidden rounded border ${moving ? "cursor-crosshair border-amber-400" : "border-slate-200"}`}
+        <div ref={host} className={`relative ${embedded ? "h-[62vh] min-h-[16rem]" : "h-[68vh] min-h-[22rem]"} overflow-hidden rounded border ${moving ? "cursor-crosshair border-amber-400" : "border-slate-200"}`}
              role="img" aria-label={`3D view of ${v.name}`}>
           {hover && (
             <div className="pointer-events-none absolute z-10 rounded bg-slate-900/85 px-2 py-0.5 text-xs text-white"

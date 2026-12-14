@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:argus_field/features/places/compass.dart';
+import 'package:argus_field/features/places/plan3d_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -53,14 +54,18 @@ void main() {
     await app.tap('asset-show-plan');
     expect(find.text('Ground floor plan'), findsWidgets);
     expect(find.byKey(Key('plan-pin-$ionPumpUid')), findsOneWidget);
-    await tester.tapAt(tester.getCenter(find.byKey(const Key('plan-surface'))));
+    expect(find.byKey(const Key('plan-target')), findsOneWidget, reason: 'its own pin, red and bigger');
+    expect(find.text('Ion pump gun area 2'), findsWidgets, reason: 'named beside its pin');
+    expect(find.textContaining('It is the red pin'), findsOneWidget);
+    // The view opens on it, in the middle: a tap to the right and below of the middle is right and below of it.
+    await tester.tapAt(tester.getCenter(find.byKey(const Key('plan-view'))) + const Offset(80, 40));
     await tester.pumpAndSettle();
     expect(find.text('Place it here?'), findsOneWidget);
     await app.tap('plan-place-confirm');
     final put = app.server.sent('PUT', '/v1/assets/$ionPumpUid/indoors').single;
     expect(put['plan_uid'], 'p1');
-    expect((put['x'] as num).round(), 500, reason: 'the middle of the plan, in its own pixels');
-    expect((put['y'] as num).round(), 250);
+    expect(put['x'] as num, greaterThan(250), reason: 'in the plan\'s own pixels, right of where it was');
+    expect(put['y'] as num, greaterThan(125));
     expect(put['place_uid'], 'room-12', reason: 'it stays in its room');
   });
 
@@ -98,6 +103,54 @@ void main() {
     expect(find.byKey(Key('asset-$ionPumpUid')), findsOneWidget);
   });
 
+  void scene(Running app) {
+    // The scene: the rack on the plan, the server in it, and a desk placed on a room's own plan.
+    app.server.routes['GET /v1/plans/p1/scene'] = _json({
+      'items': [
+        {'uid': 'rack-1', 'key': 'R1', 'name': 'Rack R1', 'type': 'Rack', 'x': 400, 'y': 200, 'layer': 'racks'},
+        {'uid': 'desk-1', 'key': 'OPI', 'name': 'Console', 'type': 'Workstation', 'x': 700, 'y': 300,
+          'layer': 'devices', 'on_plan': 'Control room plan'},
+      ],
+      'units': [{'uid': 'srv-1', 'name': 'Server 1', 'type': 'Server', 'rack_uid': 'rack-1'}],
+    });
+  }
+
+  testWidgets('a unit in a rack is shown at its rack', (tester) async {
+    final app = await start(tester);
+    _plans(app);
+    scene(app);
+    app.server.routes['GET /v1/assets/srv-1/indoors'] = _json({'uid': 'srv-1', 'placement': null, 'in': [],
+      'contents': [], 'history': []});
+    await app.go('/plan/p1?asset=srv-1');
+    expect(find.textContaining('Shown at its rack Rack R1'), findsOneWidget);
+    expect(find.byKey(const Key('plan-pin-rack-1')), findsOneWidget);
+    expect(find.byKey(const Key('plan-target')), findsOneWidget);
+  });
+
+  testWidgets("a pin says what it is, also one placed on a room's own plan", (tester) async {
+    final app = await start(tester);
+    _plans(app);
+    scene(app);
+    await app.go('/plan/p1');
+    await tester.tap(find.byKey(const Key('plan-pin-desk-1')), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('plan-pin-about-desk-1')), findsOneWidget);
+    expect(find.textContaining('placed on the plan Control room plan'), findsOneWidget);
+  });
+
+  testWidgets('the 3D opens in the app, on the record', (tester) async {
+    final app = await start(tester, overrides: [
+      embeddedPageProvider.overrideWithValue((context, ref, page) => Text('embedded $page')),
+    ]);
+    app.server.routes['GET /v1/assets/$ionPumpUid/indoors'] = _json(_indoors());
+    _plans(app);
+    await app.go('/plan/p1?asset=$ionPumpUid');
+    await app.tap('plan-3d');
+    final shown = tester.widget<Text>(find.textContaining('embedded ')).data!;
+    expect(Uri.parse(shown.substring('embedded '.length)).path, '/embed/plans/p1/3d');
+    expect(Uri.parse(shown.substring('embedded '.length)).queryParameters['focus'], ionPumpUid);
+  });
+
   testWidgets('a unit in a room but not on a plan is offered the plans of its building', (tester) async {
     final app = await start(tester);
     app.server.routes['GET /v1/assets/$ionPumpUid/indoors'] = _json(_indoors(onPlan: false));
@@ -113,7 +166,7 @@ void main() {
     await app.tap('asset-pick-plan');
     expect(find.text('Building B · Ground floor'), findsOneWidget);
     await app.tap('plan-choice-p1');
-    expect(find.text('Tap where it is to place it there.'), findsOneWidget);
+    expect(find.textContaining('Tap elsewhere to move it there'), findsOneWidget);
   });
 
   testWidgets('a plan placed on the map shows its north and the way the phone faces, and turns with it',

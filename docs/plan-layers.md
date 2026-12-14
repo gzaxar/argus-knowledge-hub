@@ -71,6 +71,13 @@ a click on the plane of its floor gives the plan point (`planPointOf`, kept on t
 `rotation`; **Save** is `PUT /v1/assets/{uid}/indoors` with its current place and level kept. The scene is not built
 again: the item keeps its new point in the page.
 
+ARGUS Field shows the same view in a web view: `/embed/plans/{uid}/3d` (webapp `main.tsx` → `Plan3DEmbed`) waits for
+the app to call `window.argusEmbed({baseUrl, token, workspaceId})` once the page says `{ready: true}` on the
+`ArgusApp` channel — the session lives in memory only (`setEmbeddedSession`), never in storage or the address; the
+app hands it only to a page of the web app's own host, and the web view goes nowhere else. Links of the view go back
+to the app (`{open: uid}`, `{close: true}`). The app's 2D plan reads the scene too, for what stands on its rooms'
+plans and which rack a unit is in.
+
 Every record placed by a point faces a way: `rotation` (degrees clockwise from the plan's up, from the placement's
 `rotation_deg`, set with **Facing** when placing it; 0 when not said). The 3D view turns what it draws that way — a
 rack's front, a desk's front. A **workstation** (a record of type Workstation, or a type below it) is drawn as the

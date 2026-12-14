@@ -148,7 +148,7 @@ class _LocationSectionState extends ConsumerState<LocationSection> {
     }
   }
 
-  /// The 3D of its plan on the web, with it selected: its own plan, else the plan of the room (or the hall, the
+  /// The 3D of its plan, in the app, with it selected: its own plan, else the plan of the room (or the hall, the
   /// building) it is in — the web selects the room when the record has no point on it.
   Future<void> _open3d(IndoorInfo inside) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -167,9 +167,9 @@ class _LocationSectionState extends ConsumerState<LocationSection> {
       messenger.showSnackBar(const SnackBar(content: Text('No floor plan of where it is yet: add one on the web.')));
       return;
     }
-    await launchUrl(ref.read(configProvider).webLink('/plans/$plan/3d',
-            {'focus': widget.uid, if (inside.placeUid != null) 'in': inside.placeUid!}),
-        mode: LaunchMode.externalApplication);
+    if (!mounted) return;
+    context.push(Uri(path: '/plan/$plan/3d',
+        queryParameters: {'focus': widget.uid, if (inside.placeUid != null) 'in': inside.placeUid!}).toString());
   }
 
   @override

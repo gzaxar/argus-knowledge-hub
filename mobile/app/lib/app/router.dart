@@ -18,6 +18,7 @@ import '../features/places/location_reviews_screen.dart';
 import '../features/places/map_screen.dart';
 import '../features/places/position_pick_screen.dart';
 import '../features/places/nearby_screen.dart';
+import '../features/places/plan3d_screen.dart';
 import '../features/places/plan_screen.dart';
 import '../widgets/in_workspace.dart';
 import '../features/settings/settings_screen.dart';
@@ -138,6 +139,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/replace/:uid', builder: (_, st) => ReplaceScreen(positionUid: st.pathParameters['uid']!)),
       GoRoute(path: '/reviews', builder: (_, _) => const ReviewScreen()),
       GoRoute(path: '/nearby', builder: (_, _) => const NearbyScreen()),
+      GoRoute(
+          path: '/plan/:uid/3d',
+          builder: (_, s) => Plan3DScreen(planUid: s.pathParameters['uid']!, focus: s.uri.queryParameters['focus'],
+              inUid: s.uri.queryParameters['in'])),
       GoRoute(
           path: '/plan/:uid',
           builder: (_, s) => PlanScreen(planUid: s.pathParameters['uid']!, assetUid: s.uri.queryParameters['asset'],

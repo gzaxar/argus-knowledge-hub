@@ -10,7 +10,7 @@ import '../core/problem.dart';
 import '../domain/capture.dart';
 import '../domain/models.dart'
     show AssetLocation, AttributeDef, CockpitItem, IndoorInfo, LinkTarget, LocationObservationItem, MapFeatureItem,
-        NearbyHit, PlaceShape, PlacedPoint, PlanInfo, PlanRef,
+        NearbyHit, PlaceShape, PlacedPoint, PlanInfo, PlanPin, PlanRef,
         QueryHit, QueryResult, RecordKind;
 import 'api_service.dart';
 
@@ -523,7 +523,14 @@ class LocationRepository {
 
   /// A floor plan and the records placed on it.
   Future<PlanInfo> plan(String uid) async {
-    final m = _map(await _api.json((c) => c.invokeAPI('/v1/plans/$uid', 'GET', [], null, {}, {}, null)));
+    // The plan, and its scene: what stands on it from the plans of its rooms too, and the units in its racks.
+    final both = await Future.wait([
+      _api.json((c) => c.invokeAPI('/v1/plans/$uid', 'GET', [], null, {}, {}, null)),
+      _api.json((c) => c.invokeAPI('/v1/plans/$uid/scene', 'GET', [], null, {}, {}, null)).then<Object?>((v) => v,
+          onError: (_) => null), // an older server: what is placed on the plan itself
+    ]);
+    final m = _map(both[0]);
+    final scene = both[1] == null ? null : _map(both[1]);
     return PlanInfo(
         ref: _planRef(m)!,
         mime: '${m['mime_type'] ?? 'image/png'}',
@@ -535,9 +542,21 @@ class LocationRepository {
         centreLat: _d(_map(m['centre'])['latitude']),
         centreLon: _d(_map(m['centre'])['longitude']),
         placed: [
-          for (final p in _list(m['placed']).map(_map))
-            (uid: '${p['uid']}', name: '${p['name'] ?? ''}', x: _d(p['x']) ?? 0, y: _d(p['y']) ?? 0),
-        ]);
+          for (final p in _list(scene == null ? m['placed'] : scene['items']).map(_map))
+            PlanPin(
+                uid: '${p['uid']}',
+                name: '${p['name'] ?? ''}',
+                key: p['key']?.toString(),
+                type: '${p['type'] ?? ''}',
+                x: _d(p['x']) ?? 0,
+                y: _d(p['y']) ?? 0,
+                onPlan: p['on_plan']?.toString(),
+                rack: p['layer'] == 'racks'),
+        ],
+        rackOf: {
+          for (final u in _list(scene?['units']).map(_map))
+            if (u['rack_uid'] != null) '${u['uid']}': '${u['rack_uid']}',
+        });
   }
 
   /// The floor plans of these places (a room's floor plan is usually its building's), or — for a record with
