@@ -121,7 +121,7 @@ The **search** button finds a located record (by name, key or type) and takes th
 The **layers** button turns layers off and on (remembered on the phone). The round button centres the map on you.
 
 A record's **Location** says where it is, also for a type with no position on the map (a workstation, a server):
-the room it is in (tap it to open the room), **On the plan**, **In 3D** (the plan's 3D on the web, with it selected),
+the room it is in (tap it to open the room), **On the plan**, **In 3D** (the plan's 3D, in the app, with it selected),
 **Everything in** its room, and for a place or a rack **What is in it**.
 
 **Near me** lists what has a location around the phone (50 m, 200 m or 1 km), nearest first; the **map** button
@@ -130,7 +130,10 @@ beside each one opens the map on it.
 ## Floor plans and the compass
 
 A floor plan opened on the phone (from a record's **Indoors**, or a place's plans) zooms and moves with two
-fingers. A plan placed on the map has a **dial**: true north on the drawing, and the way the phone faces by its
+fingers. It shows what is placed on it, also on the plans of its rooms (lighter), racks as squares; tap a pin to see
+what it is and open it. Opened from a record, it starts on it: its pin is red, bigger and named — or, when it has no
+point of its own, its rack's or its room's. The **3D** button opens the plan in 3D in the app: one finger turns, two
+zoom and move; tap something to see it, and its name to open it; **Move it** as on the web. A plan placed on the map has a **dial**: true north on the drawing, and the way the phone faces by its
 compass. **Turn with me** keeps the way you face at the top. If the compass is unsure it asks to be calibrated
 (a figure of eight); near magnets and steel trust the plan over the arrow. See *Maps and locations*.
 

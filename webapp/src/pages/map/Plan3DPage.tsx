@@ -1,12 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { indoorApi, type PlanLayerId, type PlanSceneView } from "../../api/client";
 import { usePlanImage } from "../../components/PlanView";
-import { BEAM_Y, RACK, anchors, arc, bodyOf, deskParts, drawnRelations, elementParts, floorOf, floorSlabs, pipeSegments, relationColour, turnOf, unitBox, type Part } from "../../lib/scene3d";
+import { BEAM_Y, RACK, anchors, arc, bodyOf, deskParts, drawnRelations, elementParts, floorOf, floorSlabs, pipeSegments, planPointOf, relationColour, turnOf, turned, unitBox, type Part } from "../../lib/scene3d";
 import { LAYER_COLOUR } from "./PlanLayersPage";
+import { useRights } from "../../lib/permissions";
+import { isEmbedded } from "../../api/session";
 
 type Shown = "places" | "beamline" | "racks" | "fixed" | "devices" | "zones" | "paths";
 const SHOWN: { id: Shown; label: string }[] = [
@@ -43,9 +45,19 @@ export default function Plan3DPage() {
   const [onlySelected, setOnlySelected] = useState(true);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [hover, setHover] = useState<{ text: string; x: number; y: number } | null>(null);
+  // Moving the record selected: where it would go (a point of the plan) and the way it would face, shown at once,
+  // saved as its new placement.
+  const [moving, setMoving] = useState<{ uid: string; x: number; y: number; rotation: number } | null>(null);
+  const movingRef = useRef(moving);
+  movingRef.current = moving;
+  const rights = useRights();
+  const embedded = isEmbedded();   // inside ARGUS Field
+  const queryClient = useQueryClient();
   const host = useRef<HTMLDivElement>(null);
   const world = useRef<{ groups: Record<string, THREE.Group>; relations: THREE.Group; select: THREE.BoxHelper;
-                         scene: THREE.Scene; byUid: Map<string, THREE.Object3D>; reset: () => void } | null>(null);
+                         scene: THREE.Scene; byUid: Map<string, THREE.Object3D>; reset: () => void;
+                         groupOf: Map<string, THREE.Group>; fly: (o: THREE.Object3D) => void;
+                         mark: THREE.Group; glow: THREE.Mesh; tinted: Map<THREE.Mesh, THREE.Material> } | null>(null);
 
   const v = q.data;
   const allTypes = useMemo(() => [...new Set((v?.relations ?? []).map((r) => r.type))].sort(), [v]);
@@ -107,12 +119,13 @@ export default function Plan3DPage() {
       scene.add(groups[s.id]);
     }
     const byUid = new Map<string, THREE.Object3D>();
+    const groupOf = new Map<string, THREE.Group>();   // what stands on this plan itself: what can be moved here
     // What the pointer can pick: every tagged mesh, a desk's parts too (the desk is selected as a whole).
     const pickable: THREE.Object3D[] = [];
     const tag = (o: THREE.Object3D, p: Picked, selectAs?: THREE.Object3D) => {
       o.userData = p;
       pickable.push(o);
-      if (selectAs) { if (!byUid.has(p.uid)) byUid.set(p.uid, selectAs); }
+      if (selectAs) { if (!byUid.has(p.uid)) { byUid.set(p.uid, selectAs); selectAs.userData = p; } }
       else byUid.set(p.uid, o);
     };
 
@@ -181,6 +194,7 @@ export default function Plan3DPage() {
       // placement says it faces.
       g.position.set(x, i.floor_m ?? 0, z);
       g.rotation.y = turnOf(i.rotation);
+      if (!i.on_plan) groupOf.set(i.uid, g);
       if (i.shape === "desk") {
         // A workstation: the desk it is used at, its screens on it. Its own parts select the workstation; a screen
         // that is a record of its own (a monitor attached to it) selects that monitor.
@@ -264,9 +278,38 @@ export default function Plan3DPage() {
     const select = new THREE.BoxHelper(new THREE.Object3D(), "#f59e0b");
     select.visible = false;
     scene.add(select);
-    world.current = { groups, relations, select, scene, byUid, reset };
+    // What is selected stands out: tinted, in a glowing box, under a pin that bobs above it, seen from afar.
+    const glow = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshBasicMaterial({ color: "#f59e0b", transparent: true, opacity: 0.18, depthWrite: false }));
+    glow.visible = false;
+    scene.add(glow);
+    const mark = new THREE.Group();
+    const pinMat = new THREE.MeshBasicMaterial({ color: "#ea580c" });
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.55, 20), pinMat);
+    cone.rotation.x = Math.PI;                 // pointing down at it
+    cone.position.y = 0.28;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 12), pinMat);
+    head.position.y = 0.62;
+    mark.add(cone, head);
+    mark.visible = false;
+    scene.add(mark);
+    // Going to something: it becomes the centre the view turns around, seen from the same side, close enough to
+    // fill the view.
+    let glide: { t0: number; from: [THREE.Vector3, THREE.Vector3]; to: [THREE.Vector3, THREE.Vector3] } | null = null;
+    const fly = (o: THREE.Object3D) => {
+      const box = new THREE.Box3().setFromObject(o);
+      const centre = box.getCenter(new THREE.Vector3());
+      const away = camera.position.clone().sub(controls.target).normalize()
+        .multiplyScalar(Math.max(8, box.getSize(new THREE.Vector3()).length() * 2.2));
+      glide = { t0: performance.now(), from: [controls.target.clone(), camera.position.clone()],
+                to: [centre, centre.clone().add(away)] };
+    };
+    world.current = { groups, relations, select, scene, byUid, reset, groupOf, fly, mark, glow, tinted: new Map() };
     const focused = focus ? byUid.get(focus) ?? (focusIn ? byUid.get(focusIn) : undefined) : undefined;
-    if (focused) setPicked(focused.userData as Picked);
+    if (focused) {
+      setPicked(focused.userData as Picked);
+      fly(focused);   // opened to show it: go to it
+    }
 
     // Picking: a click (not a drag) selects; hovering names what is under the pointer.
     const ray = new THREE.Raycaster();
@@ -283,6 +326,17 @@ export default function Plan3DPage() {
     const onDown = (e: PointerEvent) => { down = [e.clientX, e.clientY]; };
     const onUp = (e: PointerEvent) => {
       if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+      const m = movingRef.current;
+      if (m) {
+        // Moving: a click on the floor (the record's own floor) is where it goes.
+        const g = groupOf.get(m.uid);
+        const r = renderer.domElement.getBoundingClientRect();
+        pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+        ray.setFromCamera(pointer, camera);
+        const at = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -(g?.position.y ?? 0)), new THREE.Vector3());
+        if (at) setMoving({ ...m, ...planPointOf(v, at.x, at.z) });
+        return;
+      }
       const h = hit(e);
       setPicked(h ? (h.object.userData as Picked) : null);
     };
@@ -296,18 +350,11 @@ export default function Plan3DPage() {
                        x: e.clientX - r.left, y: e.clientY - r.top } : null);
       });
     };
-    // A double click goes to what is under the pointer: it becomes the centre the view turns around, seen from the
-    // same side, close enough to fill the view — a rack in a corner of a large hall, then turned around.
-    let glide: { t0: number; from: [THREE.Vector3, THREE.Vector3]; to: [THREE.Vector3, THREE.Vector3] } | null = null;
+    // A double click goes to what is under the pointer — a rack in a corner of a large hall, then turned around.
     const onDouble = (e: MouseEvent) => {
+      if (movingRef.current) return;
       const h = hit(e);
-      if (!h) return;
-      const box = new THREE.Box3().setFromObject(h.object);
-      const centre = box.getCenter(new THREE.Vector3());
-      const away = camera.position.clone().sub(controls.target).normalize()
-        .multiplyScalar(Math.max(5, box.getSize(new THREE.Vector3()).length() * 1.4));
-      glide = { t0: performance.now(), from: [controls.target.clone(), camera.position.clone()],
-                to: [centre, centre.clone().add(away)] };
+      if (h) fly(h.object);
     };
     renderer.domElement.addEventListener("dblclick", onDouble);
     renderer.domElement.addEventListener("pointerdown", onDown);
@@ -329,6 +376,8 @@ export default function Plan3DPage() {
         camera.position.lerpVectors(glide.from[1], glide.to[1], eased);
         if (k === 1) glide = null;
       }
+      if (glow.visible) (glow.material as THREE.MeshBasicMaterial).opacity = 0.14 + 0.1 * Math.sin(performance.now() / 260);
+      if (mark.visible) mark.children.forEach((c, k) => { c.position.y = (k ? 0.62 : 0.28) + 0.12 * Math.sin(performance.now() / 300); });
       controls.update();
       renderer.render(scene, camera);
       requestAnimationFrame(loop);
@@ -366,6 +415,38 @@ export default function Plan3DPage() {
     const o = picked ? w.byUid.get(picked.uid) : undefined;
     w.select.visible = !!o;
     if (o) w.select.setFromObject(o);
+    // Its own colours back on what was selected before; this one tinted.
+    for (const [mesh, mat] of w.tinted) {
+      (mesh.material as THREE.Material).dispose();
+      mesh.material = mat;
+    }
+    w.tinted.clear();
+    w.glow.visible = w.mark.visible = false;
+    if (o) {
+      const area = !!picked?.area;
+      if (!area) {
+        o.traverse((x) => {
+          const mesh = x as THREE.Mesh;
+          if (!mesh.isMesh || !(mesh.material instanceof THREE.MeshLambertMaterial)) return;
+          const lit = mesh.material.clone();
+          lit.emissive = new THREE.Color("#f59e0b");
+          lit.emissiveIntensity = 0.55;
+          w.tinted.set(mesh, mesh.material);
+          mesh.material = lit;
+        });
+      }
+      const box = new THREE.Box3().setFromObject(o);
+      const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
+      if (!area) {
+        w.glow.scale.set(size.x + 0.2, size.y + 0.2, size.z + 0.2);
+        w.glow.position.copy(centre);
+        w.glow.visible = true;
+      }
+      const big = Math.max(1, Math.min(4, Math.max(size.x, size.z) / 1.5));
+      w.mark.scale.setScalar(big);
+      w.mark.position.set(centre.x, (area ? box.min.y + 3 : box.max.y) + 0.35 * big, centre.z);
+      w.mark.visible = true;
+    }
     for (const o of w.relations.children as THREE.Mesh[]) {
       o.geometry.dispose();
       (o.material as THREE.Material).dispose();
@@ -382,6 +463,49 @@ export default function Plan3DPage() {
     }
   }, [picked, relationsOn, chosen, onlySelected, v, image.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Moving: the record where it would go, facing the way it would, the selection following it.
+  useEffect(() => {
+    const w = world.current;
+    if (!w || !v) return;
+    for (const i of v.items) {
+      const g = w.groupOf.get(i.uid);
+      if (!g) continue;
+      const m = moving?.uid === i.uid ? moving : null;
+      const [x, z] = floorOf(v, m ? m.x : i.x, m ? m.y : i.y);
+      g.position.set(x, i.floor_m ?? 0, z);
+      g.rotation.y = turnOf(m ? m.rotation : i.rotation);
+    }
+    const o = picked ? w.byUid.get(picked.uid) : undefined;
+    if (o) {
+      w.select.setFromObject(o);
+      const box = new THREE.Box3().setFromObject(o);
+      const centre = box.getCenter(new THREE.Vector3());
+      w.glow.position.copy(centre);
+      w.mark.position.set(centre.x, w.mark.position.y, centre.z);
+    }
+  }, [moving, v, picked]);
+
+  // Another record chosen: the move of the one before is dropped.
+  useEffect(() => {
+    if (moving && picked?.uid !== moving.uid) setMoving(null);
+  }, [picked]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const save = useMutation({
+    mutationFn: async (m: { uid: string; x: number; y: number; rotation: number }) => {
+      // It stays in its room and on its floor: only its point and facing on this plan change.
+      const now = (await indoorApi.indoors(m.uid)).placement;
+      return indoorApi.setIndoors(m.uid, { place_uid: now?.place?.uid ?? null, level_uid: now?.level?.uid ?? null,
+                                           plan_uid: v!.uid, x: m.x, y: m.y, rotation: m.rotation });
+    },
+    onSuccess: (_r, m) => {
+      // Kept where it now is, without building the scene again (the view stays where it is).
+      const i = v?.items.find((x) => x.uid === m.uid);
+      if (i) Object.assign(i, { x: m.x, y: m.y, rotation: m.rotation });
+      setMoving(null);
+      for (const k of ["asset-indoors", "asset-location", "asset-history", "plan-layers"]) queryClient.invalidateQueries({ queryKey: [k] });
+    },
+  });
+
   if (q.isLoading) return <p className="p-6 text-sm text-slate-500">Loading the plan…</p>;
   if (q.isError || !v) return <p className="p-6 text-sm text-red-600">The plan could not be loaded.</p>;
 
@@ -392,13 +516,14 @@ export default function Plan3DPage() {
   const toggle = <T,>(set: Set<T>, x: T) => { const n = new Set(set); if (n.has(x)) n.delete(x); else n.add(x); return n; };
 
   return (
-    <div className="flex flex-col gap-3 p-4 sm:p-6">
+    <div className={`flex flex-col gap-3 ${embedded ? "p-2" : "p-4 sm:p-6"}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <h1 className="text-lg font-semibold text-slate-900">{v.name} · 3D</h1>
           <p className="text-sm text-slate-600">
+            {embedded ? <>One finger turns, two fingers zoom and move. Tap something to see what it is.</> : <>
             <Link to={`/plans/${v.uid}`} className="text-indigo-700 hover:underline">Back to the plan</Link>
-            {" · "}Drag to turn, scroll to zoom where you point, right-drag to move, double-click to go to something.
+            {" · "}Drag to turn, scroll to zoom where you point, right-drag to move, double-click to go to something.</>}
             {!v.scale_known && <span className="text-amber-700"> The plan is not placed on the map: its scale is assumed.</span>}
           </p>
         </div>
@@ -426,7 +551,7 @@ export default function Plan3DPage() {
         </div>
       )}
       <div className="grid gap-3 lg:grid-cols-[1fr_18rem]">
-        <div ref={host} className="relative h-[68vh] min-h-[22rem] overflow-hidden rounded border border-slate-200"
+        <div ref={host} className={`relative ${embedded ? "h-[62vh] min-h-[16rem]" : "h-[68vh] min-h-[22rem]"} overflow-hidden rounded border ${moving ? "cursor-crosshair border-amber-400" : "border-slate-200"}`}
              role="img" aria-label={`3D view of ${v.name}`}>
           {hover && (
             <div className="pointer-events-none absolute z-10 rounded bg-slate-900/85 px-2 py-0.5 text-xs text-white"
@@ -440,6 +565,36 @@ export default function Plan3DPage() {
               <div className="text-xs text-slate-500">{picked.name !== picked.key && picked.key ? `${picked.name} · ` : ""}{picked.type}</div>
               {picked.rack && <button type="button" onClick={() => navigate(`/racks/${picked.uid}`)} className="mt-2 text-xs text-indigo-700 underline">Open the rack</button>}
               {picked.inRack && <button type="button" onClick={() => navigate(`/racks/${picked.inRack}?unit=${picked.uid}`)} className="mt-2 text-xs text-indigo-700 underline">Open it in its rack</button>}
+              {(() => {
+                const item = v.items.find((i) => i.uid === picked.uid);
+                if (!item || !rights.can_modify) return null;
+                if (item.on_plan) return <p className="mt-2 text-xs text-slate-500">It is placed on the plan <b>{item.on_plan}</b>: move it there.</p>;
+                if (!moving || moving.uid !== item.uid) {
+                  return <button type="button" onClick={() => { save.reset(); setMoving({ uid: item.uid, x: item.x, y: item.y, rotation: item.rotation ?? 0 }); }}
+                                 className="mt-2 block rounded border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50">Move it</button>;
+                }
+                return (
+                  <div className="mt-2 space-y-2 rounded border border-amber-300 bg-amber-50 p-2 text-xs" aria-label="Moving it">
+                    <p className="text-slate-700">Click the floor where it goes; turn it to face the right way.</p>
+                    <div className="flex items-center gap-1">
+                      <button type="button" aria-label="Turn left 15°" onClick={() => setMoving({ ...moving, rotation: turned(moving.rotation, -15) })}
+                              className="rounded border border-slate-300 bg-white px-2 py-0.5">↺ 15°</button>
+                      <button type="button" aria-label="Turn right 15°" onClick={() => setMoving({ ...moving, rotation: turned(moving.rotation, 15) })}
+                              className="rounded border border-slate-300 bg-white px-2 py-0.5">↻ 15°</button>
+                      <button type="button" aria-label="Turn half round" onClick={() => setMoving({ ...moving, rotation: turned(moving.rotation, 180) })}
+                              className="rounded border border-slate-300 bg-white px-2 py-0.5">180°</button>
+                      <span className="ml-1 text-slate-600">facing {moving.rotation}°</span>
+                    </div>
+                    <p className="text-slate-500">At {Math.round(moving.x)}, {Math.round(moving.y)} px of the plan.</p>
+                    {save.isError && <p className="text-rose-700">{(save.error as Error).message}</p>}
+                    <div className="flex gap-2">
+                      <button type="button" disabled={save.isPending} onClick={() => save.mutate(moving)}
+                              className="rounded bg-slate-900 px-2 py-1 text-white disabled:opacity-50">{save.isPending ? "Saving…" : "Save"}</button>
+                      <button type="button" onClick={() => setMoving(null)} className="text-slate-600 underline">Cancel</button>
+                    </div>
+                  </div>
+                );
+              })()}
               {mine.length > 0 && (
                 <ul className="mt-2 space-y-0.5 text-xs text-slate-700">
                   {mine.map((r, k) => (

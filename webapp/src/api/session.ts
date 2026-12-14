@@ -139,7 +139,23 @@ export function setActiveProfileId(id: string): void {
   tabSet(TAB_PROFILE_KEY, id);
 }
 
+/* A page shown inside ARGUS Field (/embed/…): the app hands it its own sign-in, kept in memory only — never in
+ * the browser's storage, never in the address. */
+let embedded: { baseUrl: string; token: string; workspaceId?: string } | null = null;
+
+export function setEmbeddedSession(s: { baseUrl: string; token: string; workspaceId?: string }): void {
+  embedded = s;
+}
+
+export function isEmbedded(): boolean {
+  return embedded !== null;
+}
+
 export function getActiveProfile(): Profile | null {
+  if (embedded) {
+    return { id: "embedded", name: "ARGUS Field", baseUrl: embedded.baseUrl, authType: "oidc",
+             activeWorkspaceId: embedded.workspaceId };
+  }
   const id = getActiveProfileId();
   const profiles = readProfiles();
   const profile = profiles.find((p) => p.id === id) ?? profiles[0] ?? null;
@@ -164,6 +180,7 @@ export function updateProfile(id: string, patch: Partial<Profile>): void {
  * request actually needs, fetching a fresh ID token from whichever provider
  * signed an "oidc" profile in. */
 export async function loadSession(): Promise<ResolvedSession | null> {
+  if (embedded) return { baseUrl: embedded.baseUrl, authType: "oidc", token: embedded.token, workspaceId: embedded.workspaceId };
   const profile = getActiveProfile();
   if (!profile) return null;
 

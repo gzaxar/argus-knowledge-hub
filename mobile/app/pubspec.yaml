@@ -49,6 +49,7 @@ dependencies:
   flutter_svg: ^2.3.0
   flutter_compass: ^0.8.1
   geomag: ^0.3.0
+  webview_flutter: ^4.14.1
 
 dev_dependencies:
   flutter_test:

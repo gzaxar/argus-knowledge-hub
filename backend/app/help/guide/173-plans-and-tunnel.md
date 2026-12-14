@@ -45,6 +45,15 @@ attached to it on top, facing the person — four make a two-by-two wall. To sho
 
 A click on a screen opens that monitor; on the desk or the computer, the workstation.
 
+What is selected stands out: tinted orange, in a glowing box, under a pin that bobs above it. Opened from a record
+(**In 3D** in the app, *See it in 3D* on the web), the view goes to it and selects it.
+
+**Move it** (beside what is selected, for whoever may edit it) moves a record standing on this plan: click the floor
+where it goes, turn it with **↺ 15°**, **↻ 15°** or **180°**, then **Save**. It stays in its room and on its floor;
+its point and facing on the plan change, and its position on the map with them. Its height is its floor's: to put it
+on another floor or in another room, use its page → *Indoors* → *Move it*. Something shown from a room's own plan
+says so, and is moved on that plan; a unit moves in its rack.
+
 The building's plan shows, where they are, what is placed on the plans of its rooms (a control room's desks, the
 linac on the accelerator hall's plan), and a room's plan shows what was placed in it on the building's plan (its
 racks) — when the plans are placed on the map. A room of the first floor stands on its floor, drawn as a
