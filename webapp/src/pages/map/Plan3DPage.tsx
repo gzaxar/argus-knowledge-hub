@@ -240,7 +240,7 @@ export default function Plan3DPage() {
         frame3.position.copy(mesh.position);
         g.add(frame3);
         for (const u of unitsOf.get(i.uid) ?? []) {
-          const ub = unitBox(u);
+          const ub = unitBox(u, b.h);
           const zero = u.kind === "zero_u" || u.start_u == null;
           const box = new THREE.Mesh(new THREE.BoxGeometry(zero ? 0.05 : RACK.w - 0.08, ub.h - 0.004, zero ? 0.05 : 0.3),
             new THREE.MeshLambertMaterial({ color: colourOfType(u.type) }));

@@ -6,10 +6,20 @@ export const U_M = 0.04445;              // one rack unit
 export const RACK = { w: 0.6, d: 1.0, h: 2.0, base: 0.1 };
 export type P3 = [number, number, number];
 
+/** Usable rack capacity plus a schematic frame; actual cabinet dimensions are not recorded here.
+ * Missing data (including older API responses) retains the previous two-metre drawing. */
+export function rackHeight(units?: number): number {
+  return typeof units === "number" && Number.isInteger(units) && units >= 1 && units <= 100
+    ? units * U_M + 0.1 : RACK.h;
+}
+
 /** How tall a record stands and where its middle is, by layer. */
-export function bodyOf(i: Pick<PlanLayerItem, "layer">): { w: number; h: number; d: number; y: number } {
+export function bodyOf(i: Pick<PlanLayerItem, "layer" | "rack">): { w: number; h: number; d: number; y: number } {
   switch (i.layer) {
-    case "racks": return { w: RACK.w, h: RACK.h, d: RACK.d, y: RACK.h / 2 };
+    case "racks": {
+      const h = rackHeight(i.rack?.units);
+      return { w: RACK.w, h, d: RACK.d, y: RACK.base + h / 2 };
+    }
     case "beamline": return { w: 0.35, h: 0.35, d: 0.35, y: 1.2 };
     case "fixed": return { w: 1.0, h: 1.6, d: 1.0, y: 0.8 };
     case "places": return { w: 0.9, h: 2.1, d: 0.1, y: 1.05 };
@@ -22,9 +32,9 @@ export function floorOf(v: Pick<PlanSceneView, "metres_per_px">, x: number, y: n
 }
 
 /** A unit inside its rack: its middle, its height, and which face it is on. 0U and shelf units stand at mid-rack. */
-export function unitBox(u: PlanSceneUnit): { y: number; h: number; dz: number } {
+export function unitBox(u: PlanSceneUnit, cabinetHeight = RACK.h): { y: number; h: number; dz: number } {
   const face = u.face === "rear" ? 1 : u.face === "front" ? -1 : 0;
-  if (u.start_u == null || !u.height_u) return { y: RACK.base + RACK.h / 2, h: 0.6, dz: face * (RACK.d / 2 - 0.05) };
+  if (u.start_u == null || !u.height_u) return { y: RACK.base + cabinetHeight / 2, h: Math.min(0.6, cabinetHeight), dz: face * (RACK.d / 2 - 0.05) };
   const h = u.height_u * U_M;
   return { y: RACK.base + (u.start_u - 1) * U_M + h / 2, h, dz: face * 0.15 };
 }
@@ -39,8 +49,9 @@ export function anchors(v: PlanSceneView): Map<string, P3> {
   for (const u of v.units) {
     const rack = out.get(u.rack_uid);
     if (!rack) continue;
-    const b = unitBox(u);
-    const floor = v.items.find((i) => i.uid === u.rack_uid)?.floor_m ?? 0;
+    const item = v.items.find((i) => i.uid === u.rack_uid);
+    const b = unitBox(u, rackHeight(item?.rack?.units));
+    const floor = item?.floor_m ?? 0;
     out.set(u.uid, [rack[0], b.y + floor, rack[2] + b.dz]);
   }
   for (const s of [...v.outlines, ...v.routes, ...(v.drawn_rooms ?? [])]) {
