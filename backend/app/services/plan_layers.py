@@ -32,7 +32,7 @@ from app.models.issue import Issue
 from app.models.rack import RackMounting
 from app.models.schema import Schema
 from app.services import indoor, spatial
-from app.services.racks import RACK_TYPES
+from app.services.racks import RACK_TYPES, units_of
 from app.services.visibility import reachable_in, site_clause
 
 LAYERS = [
@@ -249,7 +249,7 @@ def layers(db: Session, plan: FloorPlan, may: Callable[[Asset], bool], *, may_re
         if a.uid in shown_from:
             item["on_plan"] = shown_from[a.uid]          # placed on that room's own plan, shown here where it is
         if a.uid in racks:
-            item["rack"] = {"holds": len(visible_held.get(a.uid, ())),
+            item["rack"] = {"units": units_of(a), "holds": len(visible_held.get(a.uid, ())),
                             "mounted": db.scalar(select(RackMounting.uid).where(
                                 RackMounting.rack_uid == a.uid, RackMounting.state == "confirmed").limit(1)) is not None}
         items.append(item)

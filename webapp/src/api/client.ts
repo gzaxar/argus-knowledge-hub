@@ -3641,7 +3641,7 @@ export interface PlanLayerItem {
   /** How high its floor stands above the plan's ground, in metres (0: the ground floor, or no floor said). */
   floor_m?: number;
   /** A rack: one point, however many units it holds. */
-  rack?: { holds: number; mounted: boolean };
+  rack?: { holds: number; mounted: boolean; units?: number };
   /** Which way it faces: degrees clockwise from the plan's up. */
   rotation?: number;
   /** Placed on the plan of a room inside this plan's place (named here), shown where it is. */
