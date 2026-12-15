@@ -12,6 +12,7 @@ import '../domain/models.dart';
 import 'common.dart';
 import 'place_map.dart';
 import '../features/shell/section_header.dart' show goToMode;
+import '../features/racks/rack_screen.dart' show rackOfProvider;
 
 /// Where a piece of equipment is: its approved location — and its route or outline, on a small map — and a way
 /// to say where it is seen now. What the phone sends then is an observation — it never moves the record; it agrees
@@ -193,6 +194,8 @@ class _LocationSectionState extends ConsumerState<LocationSection> {
     ];
     final all = [for (final s in shapes) ...s.shape.all];
     final gps = l.locatable;
+    // Mounted in a rack, it is where its rack is: its own point on a plan or the map is not missing.
+    final inRack = ref.watch(rackOfProvider(widget.uid)).value != null;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SectionHeader('Location', trailing: l.layer),
       if (l.hidden)
@@ -253,7 +256,7 @@ class _LocationSectionState extends ConsumerState<LocationSection> {
           leading: Icon(here == null ? Icons.location_off_outlined : Icons.place_outlined),
           // Placed in a room, it has a location: what it lacks is a point on the map.
           title: Text(here == null
-              ? (inside != null && inside.placed ? 'No map position' : 'No location yet')
+              ? (inside != null && inside.placed || inRack ? 'No map position' : 'No location yet')
               : '${here.latitude.toStringAsFixed(6)}, ${here.longitude.toStringAsFixed(6)}'
                   '${here.accuracy == null ? '' : ' (±${here.accuracy!.round()} m)'}'),
           subtitle: here == null
@@ -325,7 +328,7 @@ class _LocationSectionState extends ConsumerState<LocationSection> {
                 ),
             ]),
           ),
-        if (gps && inside != null && inside.plan == null && (inside.placed || here != null || l.maySet))
+        if (gps && !inRack && inside != null && inside.plan == null && (inside.placed || here != null || l.maySet))
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Align(

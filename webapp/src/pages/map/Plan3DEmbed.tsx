@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect } from "react";
-import { MemoryRouter, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 const Plan3DPage = lazy(() => import("./Plan3DPage"));
 
@@ -10,13 +10,15 @@ export function toApp(message: Record<string, unknown>): void {
 }
 
 /** A link of the 3D view, inside the app: the app opens the record itself, and the view stays as it was. */
-function ToApp({ close }: { close?: boolean }) {
+function ToApp({ close, rack }: { close?: boolean; rack?: boolean }) {
   const { uid = "" } = useParams();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
   useEffect(() => {
-    toApp(close ? { close: true } : { open: uid });
+    // A rack (or a unit in its rack) opens in the app's own rack view.
+    toApp(close ? { close: true } : rack ? { rack: uid, unit: params.get("unit") } : { open: uid });
     navigate(-1);
-  }, [uid, close, navigate]);
+  }, [uid, close, rack, params, navigate]);
   return null;
 }
 
@@ -29,7 +31,7 @@ export function Plan3DEmbed({ path }: { path: string }) {
         <Routes>
           <Route path="/plans/:uid/3d" element={<Plan3DPage />} />
           <Route path="/assets/:uid" element={<ToApp />} />
-          <Route path="/racks/:uid" element={<ToApp />} />
+          <Route path="/racks/:uid" element={<ToApp rack />} />
           <Route path="/plans/:uid" element={<ToApp close />} />
         </Routes>
       </Suspense>

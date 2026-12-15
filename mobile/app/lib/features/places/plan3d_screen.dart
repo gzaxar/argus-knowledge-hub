@@ -81,6 +81,9 @@ class _EmbeddedPageState extends ConsumerState<_EmbeddedPage> {
       if (s == null || at?.host != widget.page.host) return;
       final cfg = jsonEncode({'baseUrl': api.base, 'token': s.accessToken, 'workspaceId': s.workspaceId});
       await _web.runJavaScript('window.argusEmbed && window.argusEmbed($cfg);');
+    } else if (m['rack'] is String && mounted) {
+      // "Open the rack" in the 3D view: the rack's elevation here, on the unit selected.
+      context.push(Uri(path: '/rack/${m['rack']}', queryParameters: {'unit': ?m['unit'] as String?}).toString());
     } else if (m['open'] is String && mounted) {
       context.push('/asset/${m['open']}');
     } else if (m['close'] == true && mounted) {

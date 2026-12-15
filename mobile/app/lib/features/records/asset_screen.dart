@@ -19,6 +19,7 @@ import '../../widgets/related_by_meaning.dart';
 import '../../widgets/photo_text.dart';
 import '../../widgets/rich_content.dart';
 import 'relation_graph_screen.dart';
+import '../racks/rack_screen.dart' show RackOfTile;
 import '../../widgets/export_menu.dart';
 
 /// Equipment or a Position, next to the machine, in four tabs (flutter-app-design §5.3):
@@ -280,6 +281,8 @@ class _AssetBodyState extends ConsumerState<_AssetBody> {
         ]),
       ),
       LocationSection(uid: a.uid),
+      // A rack: its elevation; a unit: the rack it is mounted in, and where.
+      RackOfTile(uid: a.uid, isRack: a.type.toLowerCase().contains('rack') || a.typePath.contains('Rack')),
       SectionHeader(a.isPosition ? 'Installed here now' : 'Installed at now'),
       if (current.isEmpty)
         ListTile(
