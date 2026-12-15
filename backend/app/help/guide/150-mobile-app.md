@@ -72,7 +72,11 @@ A record opens over the destinations; **Back** returns to where you were. An equ
 **Overview** (what it is, where, what is installed, what to do, its tickets and documents), **Technical** (labels —
 one can be read from a photo —, attributes and references, vendor, files), **Relations** (in and out, and the graph)
 and **History** (earlier installations, comments, changes); a comment being written stays while you look at another
-tab, and the page opens again on the tab you left. Ticket, document and equipment pages show where their type sits
+tab, and the page opens again on the tab you left. A rack's page has **Open the rack**: its units from the top down, **Front** or
+**Rear** — devices as tall as their units, shelves and what stands on them, reserved space, free units (a long run in
+one row) — its 0U strips, what is said to be in it but not placed yet, and what is wrong; a unit opens its record,
+and **Survey this rack** photographs it to update it. A unit mounted in a rack says **In rack …** with its units and
+face, and opens the rack on it, outlined. Ticket, document and equipment pages show where their type sits
 in the type tree (*Equipment › Vacuum › Ion Pump*).
 
 ## Scan a label

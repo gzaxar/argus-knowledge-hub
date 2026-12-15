@@ -131,6 +131,8 @@ IconData typeIcon(String type) {
   if (has(['workstation', 'console', 'desktop', 'laptop'])) return Icons.computer_outlined;
   if (has(['monitor', 'display', 'screen'])) return Icons.monitor_outlined;
   if (has(['server', 'computing', 'ioc', 'storage', 'node'])) return Icons.storage_outlined;
+  if (has(['plc', 'controller'])) return Icons.developer_board_outlined;
+  if (has(['converter', 'serial', 'moxa'])) return Icons.settings_ethernet;
   if (has(['camera'])) return Icons.videocam_outlined;
   if (has(['printer'])) return Icons.print_outlined;
   if (has(['pump', 'gauge', 'vacuum', 'valve'])) return Icons.compress;

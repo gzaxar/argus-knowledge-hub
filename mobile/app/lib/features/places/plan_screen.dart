@@ -130,7 +130,8 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
         context: context,
         showDragHandle: true,
         builder: (sheet) => SafeArea(
-          child: ListTile(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
             key: Key('plan-pin-about-${p.uid}'),
             leading: Icon(p.rack ? Icons.dns_outlined : Icons.place_outlined),
             title: Text(p.name.isEmpty ? (p.key ?? '') : p.name),
@@ -142,6 +143,18 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
               context.push('/asset/${p.uid}');
             },
           ),
+          if (p.rack)
+            ListTile(
+              key: Key('plan-pin-rack-${p.uid}'),
+              leading: const Icon(Icons.view_agenda_outlined),
+              title: const Text('Open the rack'),
+              subtitle: const Text('Its units, front and rear'),
+              onTap: () {
+                Navigator.pop(sheet);
+                context.push('/rack/${p.uid}');
+              },
+            ),
+          ]),
         ),
       );
 
