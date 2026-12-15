@@ -297,6 +297,9 @@ export default function Plan3DPage() {
     // fill the view.
     let glide: { t0: number; from: [THREE.Vector3, THREE.Vector3]; to: [THREE.Vector3, THREE.Vector3] } | null = null;
     const fly = (o: THREE.Object3D) => {
+      // Where things are, before the first frame has worked it out: a rack is a part of its group, whose
+      // position is not in the part's own matrix until the scene's are brought up to date.
+      scene.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(o);
       const centre = box.getCenter(new THREE.Vector3());
       const away = camera.position.clone().sub(controls.target).normalize()
@@ -413,6 +416,7 @@ export default function Plan3DPage() {
     const w = world.current;
     if (!w || !v) return;
     const o = picked ? w.byUid.get(picked.uid) : undefined;
+    w.scene.updateMatrixWorld(true); // the selection is measured where things stand, also before the first frame
     w.select.visible = !!o;
     if (o) w.select.setFromObject(o);
     // Its own colours back on what was selected before; this one tinted.
@@ -477,6 +481,7 @@ export default function Plan3DPage() {
     }
     const o = picked ? w.byUid.get(picked.uid) : undefined;
     if (o) {
+      w.scene.updateMatrixWorld(true);
       w.select.setFromObject(o);
       const box = new THREE.Box3().setFromObject(o);
       const centre = box.getCenter(new THREE.Vector3());
