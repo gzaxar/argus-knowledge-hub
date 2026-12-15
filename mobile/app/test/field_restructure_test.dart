@@ -86,7 +86,7 @@ String _typed(WidgetTester tester, String key, {bool skipOffstage = true}) => te
 
 void main() {
   group('navigation', () {
-    testWidgets('a rail at the side from 840 × 480, the bar along the bottom below that', (tester) async {
+    testWidgets('a rail at the side from 840 × 480 and on a phone turned on its side, the bar otherwise', (tester) async {
       _size(tester, const Size(839, 900));
       final app = await start(tester);
       expect(find.byKey(const Key('nav-bar')), findsOneWidget);
@@ -101,10 +101,21 @@ void main() {
       await app.tap('nav-work');
       expect(tester.widget<NavigationRail>(find.byKey(const Key('nav-rail'))).selectedIndex, 2);
 
-      tester.view.physicalSize = const Size(1200, 479);
+      // A phone on its side: low and wide — a rail too, so the bar does not take the height the list needs, and
+      // the modes in the toolbar's title rather than a row of their own.
+      tester.view.physicalSize = const Size(914, 411);
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('nav-bar')), findsOneWidget, reason: 'too low for a rail');
-      expect(tester.widget<NavigationBar>(find.byKey(const Key('nav-bar'))).selectedIndex, 2);
+      expect(find.byKey(const Key('nav-rail')), findsOneWidget);
+      expect(tester.widget<NavigationRail>(find.byKey(const Key('nav-rail'))).selectedIndex, 2);
+      final chips = find.byKey(const Key('work-activities'));
+      expect(find.ancestor(of: chips, matching: find.byType(NavigationToolbar)), findsOneWidget,
+          reason: 'the modes are in the toolbar row');
+      expect(tester.takeException(), isNull);
+
+      // Low but narrow (a small phone, a split screen): the bar.
+      tester.view.physicalSize = const Size(420, 470);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('nav-bar')), findsOneWidget);
     });
 
     testWidgets('enlarged text: every destination lays out, its labels whole', (tester) async {

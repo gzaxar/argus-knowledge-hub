@@ -29,7 +29,11 @@ class AssetListScreen extends ConsumerStatefulWidget {
 class _AssetListScreenState extends ConsumerState<AssetListScreen> {
   final _rows = <AssetRow>[];
   final _scroll = ScrollController();
+  final _search = TextEditingController();
   Timer? _typing;
+  /// Also what other workspaces share (a catalogue's vendors and product models). Off: the workspace's own
+  /// equipment, what is worked on here — unless a type is chosen, which shows all of that type.
+  bool _shared = false;
   String _q = '';
   String? _type;
   late ({String uid, String name})? _place =
@@ -74,6 +78,7 @@ class _AssetListScreenState extends ConsumerState<AssetListScreen> {
   @override
   void dispose() {
     _scroll.dispose();
+    _search.dispose();
     _typing?.cancel();
     super.dispose();
   }
@@ -96,7 +101,8 @@ class _AssetListScreenState extends ConsumerState<AssetListScreen> {
     try {
       final page = await ref
           .read(browseRepositoryProvider)
-          .assets(schemaUid: _type, q: _q, order: _order, offset: _rows.length, inside: _place?.uid);
+          .assets(schemaUid: _type, q: _q, order: _order, offset: _rows.length, inside: _place?.uid,
+              own: !_shared && _type == null && _place == null);
       if (!mounted || generation != _generation) return;
       setState(() {
         _rows.addAll(page.rows);
@@ -150,13 +156,28 @@ class _AssetListScreenState extends ConsumerState<AssetListScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: TextField(
             key: const Key('assets-search'),
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
+            controller: _search,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
               hintText: 'Key, name, label, serial or inventory',
-              border: OutlineInputBorder(),
+              border: const OutlineInputBorder(),
               isDense: true,
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      key: const Key('assets-search-clear'),
+                      tooltip: 'Clear',
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        _typing?.cancel();
+                        _search.clear();
+                        _q = '';
+                        _reload();
+                      },
+                    ),
             ),
             onChanged: (v) {
+              setState(() {}); // the clear button comes and goes
               _typing?.cancel();
               _typing = Timer(const Duration(milliseconds: 350), () {
                 _q = v;
@@ -167,8 +188,11 @@ class _AssetListScreenState extends ConsumerState<AssetListScreen> {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Row(children: [
-            Flexible(
+          // Full width, from the left: the column would otherwise centre the filters.
+          child: SizedBox(width: double.infinity, child: Wrap(spacing: 8, runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center, children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width - 32),
               child: TypeFilterButton(
                 tree: tree,
                 selected: _type,
@@ -179,8 +203,8 @@ class _AssetListScreenState extends ConsumerState<AssetListScreen> {
                 },
               ),
             ),
-            const SizedBox(width: 8),
-            Flexible(
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width - 32),
               child: _place == null
                   ? TextButton.icon(
                       key: const Key('assets-where'),
@@ -199,9 +223,19 @@ class _AssetListScreenState extends ConsumerState<AssetListScreen> {
                       },
                     ),
             ),
-            const SizedBox(width: 8),
+            if (_type == null && _place == null)
+              FilterChip(
+                key: const Key('assets-shared'),
+                label: const Text('Shared catalogue'),
+                tooltip: 'Also the vendors, product models and records other workspaces share',
+                selected: _shared,
+                onSelected: (v) {
+                  _shared = v;
+                  _reload();
+                },
+              ),
             if (_total > 0) Text('$_total', key: const Key('assets-total'), style: Theme.of(context).textTheme.bodySmall),
-          ]),
+          ])),
         ),
         Expanded(
           child: RefreshIndicator(
@@ -247,7 +281,7 @@ class _AssetTile extends ConsumerWidget {
     final retired = a.status == 'Retired';
     return ListTile(
       key: Key('asset-${a.uid}'),
-      leading: Icon(Icons.memory, color: retired ? Theme.of(context).colorScheme.outline : null),
+      leading: Icon(typeIcon(a.type), color: retired ? Theme.of(context).colorScheme.outline : null),
       title: Text(a.name.isEmpty ? a.key : a.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(keyed(ref.watch(showKeysProvider), a.key, [a.type, if (a.shared) 'shared', if (retired) 'retired']),
           maxLines: 1, overflow: TextOverflow.ellipsis),

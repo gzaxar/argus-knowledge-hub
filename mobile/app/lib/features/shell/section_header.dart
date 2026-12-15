@@ -168,6 +168,16 @@ AppBar fieldSectionAppBar(
   PreferredSizeWidget? bottom,
 }) {
   final section = FieldSectionScope.maybeOf(context);
+  // A low window (a phone on its side): the modes take the title's place rather than a row of their own.
+  if (section != null && section.active && AppShell.short(MediaQuery.sizeOf(context))) {
+    return AppBar(
+      leading: const ShellMenuButton(),
+      titleSpacing: 0,
+      title: section.navigation,
+      actions: [...?actions, const ShellScanButton()],
+      bottom: bottom,
+    );
+  }
   final PreferredSizeWidget? navigation = section == null || !section.active
       ? bottom
       : PreferredSize(

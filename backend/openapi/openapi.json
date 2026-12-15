@@ -27596,6 +27596,18 @@
             }
           },
           {
+            "description": "Only this workspace's own records: not those other workspaces share (a shared catalogue's vendors and product models).",
+            "in": "query",
+            "name": "own",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only this workspace's own records: not those other workspaces share (a shared catalogue's vendors and product models).",
+              "title": "Own",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "header",
             "name": "authorization",
             "required": false,

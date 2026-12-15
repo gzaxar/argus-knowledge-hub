@@ -251,8 +251,9 @@ class _LocationSectionState extends ConsumerState<LocationSection> {
           ListTile(
           key: const Key('asset-location'),
           leading: Icon(here == null ? Icons.location_off_outlined : Icons.place_outlined),
+          // Placed in a room, it has a location: what it lacks is a point on the map.
           title: Text(here == null
-              ? 'No location yet'
+              ? (inside != null && inside.placed ? 'No map position' : 'No location yet')
               : '${here.latitude.toStringAsFixed(6)}, ${here.longitude.toStringAsFixed(6)}'
                   '${here.accuracy == null ? '' : ' (±${here.accuracy!.round()} m)'}'),
           subtitle: here == null

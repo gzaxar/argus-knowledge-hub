@@ -120,3 +120,28 @@ String keyed(bool showKeys, String? key, Iterable<Object?> rest) => [
       if (showKeys && key != null && key.isNotEmpty) key,
       ...rest.whereType<Object>().map((e) => e.toString()).where((e) => e.isNotEmpty),
     ].join(' · ');
+
+/// An icon for a record's type, from the words of its name: a rack, a switch, a workstation, a monitor, a room…
+/// — what a list is scanned by. Anything else: the generic one.
+IconData typeIcon(String type) {
+  final t = type.toLowerCase();
+  bool has(List<String> words) => words.any(t.contains);
+  if (has(['rack', 'cabinet', 'crate'])) return Icons.dns_outlined;
+  if (has(['switch', 'router', 'network', 'firewall'])) return Icons.lan_outlined;
+  if (has(['workstation', 'console', 'desktop', 'laptop'])) return Icons.computer_outlined;
+  if (has(['monitor', 'display', 'screen'])) return Icons.monitor_outlined;
+  if (has(['server', 'computing', 'ioc', 'storage', 'node'])) return Icons.storage_outlined;
+  if (has(['camera'])) return Icons.videocam_outlined;
+  if (has(['printer'])) return Icons.print_outlined;
+  if (has(['pump', 'gauge', 'vacuum', 'valve'])) return Icons.compress;
+  if (has(['magnet', 'quadrupole', 'dipole', 'corrector', 'solenoid'])) return Icons.attractions_outlined;
+  if (has(['power supply', 'modulator', 'ups'])) return Icons.bolt_outlined;
+  if (has(['cable', 'pipe', 'fiber', 'fibre'])) return Icons.cable_outlined;
+  if (has(['building'])) return Icons.apartment_outlined;
+  if (has(['room', 'area', 'hall', 'location', 'site', 'floor', 'zone'])) return Icons.meeting_room_outlined;
+  if (has(['vendor', 'manufacturer', 'supplier'])) return Icons.storefront_outlined;
+  if (has(['model'])) return Icons.category_outlined;
+  if (has(['software', 'service'])) return Icons.apps_outlined;
+  if (has(['sensor', 'detector'])) return Icons.sensors_outlined;
+  return Icons.memory;
+}

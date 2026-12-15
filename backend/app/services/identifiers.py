@@ -56,8 +56,21 @@ def text_clause(db: Session, grants, q: str) -> object:
     like = f"%{q.strip()}%"
     if not q.strip():
         return false()
-    return or_(Asset.key.ilike(like), Asset.name.ilike(like), label_match(lambda c: c.ilike(like)),
-               attribute_match(db, grants, lambda c: c.ilike(like)))
+    clauses = [Asset.key.ilike(like), Asset.name.ilike(like), label_match(lambda c: c.ilike(like)),
+               attribute_match(db, grants, lambda c: c.ilike(like))]
+    # Typed in the field, a name is often written without its separators, or with others: R_ANX01 finds
+    # R_ANX_01, "pump 3" finds PUMP-03 no more than before, but "rack a1" finds RACK-A1.
+    bare = squeezed(q)
+    if len(bare) >= 3:
+        clauses += [func.regexp_replace(func.lower(Asset.name), "[^a-z0-9]", "", "g").like(f"%{bare}%"),
+                    func.regexp_replace(func.lower(Asset.key), "[^a-z0-9]", "", "g").like(f"%{bare}%")]
+    return or_(*clauses)
+
+
+def squeezed(text: str) -> str:
+    """Letters and digits only, lower case: how names are compared when separators should not matter."""
+    import re
+    return re.sub(r"[^a-z0-9]", "", (text or "").lower())
 
 
 def exact_clause(db: Session, grants, value: str) -> object:

@@ -79,13 +79,14 @@ class BrowseRepository {
 
   /// [inside]: only what is placed in that place, however deep; [places]: only places (a building, a room…).
   Future<AssetPage> assets({String? schemaUid, String q = '', ListOrder order = const ListOrder(SortBy.name),
-      int offset = 0, String? inside, bool places = false}) async {
+      int offset = 0, String? inside, bool places = false, bool own = false}) async {
     final r = await _api.raw((c) => _api.assets(c).listAssetsWithHttpInfo(
           schemaUid: schemaUid,
           includeSubtypes: schemaUid != null,
           q: q.trim().isEmpty ? null : q.trim(),
           inside: inside,
           places: places ? true : null,
+          own: own ? true : null,
           sort: order.by.param,
           order: order.descending ? 'desc' : 'asc',
           limit: pageSize,
