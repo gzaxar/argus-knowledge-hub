@@ -184,27 +184,53 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
                 if (value != null) _handle(value);
               },
               errorBuilder: (context, error) => Container(
+                key: const Key('scan-camera-error'),
                 color: Colors.black,
                 alignment: Alignment.center,
                 padding: const EdgeInsets.all(24),
-                child: Text(
-                  error.errorCode == MobileScannerErrorCode.permissionDenied
-                      ? 'The camera is not allowed. Allow it in the system settings, or type the label below.'
-                      : 'The camera is not available here. Type the label below.',
-                  style: const TextStyle(color: Colors.white),
-                  textAlign: TextAlign.center,
-                ),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(
+                    error.errorCode == MobileScannerErrorCode.permissionDenied
+                        ? 'The camera is not allowed. Allow it for ARGUS Field (Try again, or the phone\'s '
+                            'settings), or type the label below.'
+                        : 'The camera is not available here. Type the label below.',
+                    style: const TextStyle(color: Colors.white),
+                    textAlign: TextAlign.center,
+                  ),
+                  if (error.errorCode == MobileScannerErrorCode.permissionDenied) ...[
+                    const SizedBox(height: 16),
+                    FilledButton.tonal(
+                      key: const Key('scan-camera-retry'),
+                      // Asked again; once the phone remembers a refusal, only its settings can change it.
+                      onPressed: () async {
+                        try {
+                          await _controller.start();
+                        } catch (_) {}
+                      },
+                      child: const Text('Try again'),
+                    ),
+                  ],
+                ]),
               ),
             ),
-            Center(
-              child: Container(
-                width: 240,
-                height: 240,
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.white70, width: 2),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
+            // The frame to aim with — only over a camera that shows something.
+            ValueListenableBuilder<MobileScannerState>(
+              valueListenable: _controller,
+              builder: (context, state, _) => state.error != null
+                  ? const SizedBox.shrink()
+                  : Center(
+                      child: IgnorePointer(
+                        child: Container(
+                          key: const Key('scan-frame'),
+                          width: 240,
+                          height: 240,
+                          decoration: BoxDecoration(
+                            border: Border.all(color: Colors.white70, width: 2),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                      ),
+                    ),
             ),
           ]),
         ),

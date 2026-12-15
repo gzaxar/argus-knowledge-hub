@@ -85,6 +85,22 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     if (widget.focus != null && widget.focus != old.focus) _goToFocus();
   }
 
+  /// Opened with nowhere to go (Explore's own map, the menu's Map): the workspace's records in view, wherever
+  /// they are — not the build's default place, which may be another country.
+  Future<void> _fitWorkspace() async {
+    if (widget.center != null || widget.focus != null) return;
+    try {
+      final box = await ref.read(locationRepositoryProvider).extent();
+      if (box == null || !mounted) return;
+      final sw = LatLng(box[1], box[0]), ne = LatLng(box[3], box[2]);
+      if (sw == ne) {
+        _map.move(sw, 18);
+      } else {
+        _map.fitCamera(CameraFit.bounds(bounds: LatLngBounds(sw, ne), padding: const EdgeInsets.all(32), maxZoom: 19));
+      }
+    } catch (_) {/* the map stays where it opened */}
+  }
+
   static int _order(String role) => switch (role) { 'outline' => 0, 'route' => 1, _ => 2 };
 
   Future<void> _find() async {
@@ -258,6 +274,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               _mapReady = true;
               _load(_map.camera.visibleBounds);
               _goToFocus();
+              _fitWorkspace();
             },
             onPositionChanged: (camera, _) => _moved(camera),
           ),

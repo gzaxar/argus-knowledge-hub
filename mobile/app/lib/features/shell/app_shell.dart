@@ -26,8 +26,14 @@ class AppShell extends ConsumerWidget {
     (key: 'nav-ask', icon: Icons.smart_toy_outlined, selected: Icons.smart_toy, label: 'Ask'),
   ];
 
-  /// A rail at the side from this window size up (Material's expanded width, and room for its destinations).
-  static bool wide(Size size) => size.width >= 840 && size.height >= 480;
+  /// A rail at the side from this window size up (Material's expanded width, and room for its destinations) —
+  /// and on any low, wide window (a phone turned on its side), where a bar along the bottom would take the height
+  /// the content needs.
+  static bool wide(Size size) =>
+      (size.width >= 840 && size.height >= 480) || (short(size) && size.width >= 600 && size.width > size.height);
+
+  /// Too low for a toolbar, a row of modes and a bar along the bottom: the toolbar is made compact.
+  static bool short(Size size) => size.height < 480;
 
   void _go(int i) => shell.goBranch(i, initialLocation: i == shell.currentIndex);
 

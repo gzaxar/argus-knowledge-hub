@@ -250,10 +250,13 @@ class AssetsApi {
   /// * [String] inside:
   ///   Only records placed inside this place, however deep (in its rooms, their racks…).
   ///
+  /// * [bool] own:
+  ///   Only this workspace's own records: not those other workspaces share (a shared catalogue's vendors and product models).
+  ///
   /// * [String] authorization:
   ///
   /// * [String] xWorkspaceId:
-  Future<Response> listAssetsWithHttpInfo({ String? schemaUid, bool? includeSubtypes, String? q, String? sort, String? order, int? limit, int? offset, bool? includeRetired, bool? places, String? inside, String? authorization, String? xWorkspaceId, }) async {
+  Future<Response> listAssetsWithHttpInfo({ String? schemaUid, bool? includeSubtypes, String? q, String? sort, String? order, int? limit, int? offset, bool? includeRetired, bool? places, String? inside, bool? own, String? authorization, String? xWorkspaceId, }) async {
     // ignore: prefer_const_declarations
     final path = r'/v1/assets';
 
@@ -293,6 +296,9 @@ class AssetsApi {
     }
     if (inside != null) {
       queryParams.addAll(_queryParams('', 'inside', inside));
+    }
+    if (own != null) {
+      queryParams.addAll(_queryParams('', 'own', own));
     }
 
     if (authorization != null) {
@@ -346,11 +352,14 @@ class AssetsApi {
   /// * [String] inside:
   ///   Only records placed inside this place, however deep (in its rooms, their racks…).
   ///
+  /// * [bool] own:
+  ///   Only this workspace's own records: not those other workspaces share (a shared catalogue's vendors and product models).
+  ///
   /// * [String] authorization:
   ///
   /// * [String] xWorkspaceId:
-  Future<List<AssetOut>?> listAssets({ String? schemaUid, bool? includeSubtypes, String? q, String? sort, String? order, int? limit, int? offset, bool? includeRetired, bool? places, String? inside, String? authorization, String? xWorkspaceId, }) async {
-    final response = await listAssetsWithHttpInfo( schemaUid: schemaUid, includeSubtypes: includeSubtypes, q: q, sort: sort, order: order, limit: limit, offset: offset, includeRetired: includeRetired, places: places, inside: inside, authorization: authorization, xWorkspaceId: xWorkspaceId, );
+  Future<List<AssetOut>?> listAssets({ String? schemaUid, bool? includeSubtypes, String? q, String? sort, String? order, int? limit, int? offset, bool? includeRetired, bool? places, String? inside, bool? own, String? authorization, String? xWorkspaceId, }) async {
+    final response = await listAssetsWithHttpInfo( schemaUid: schemaUid, includeSubtypes: includeSubtypes, q: q, sort: sort, order: order, limit: limit, offset: offset, includeRetired: includeRetired, places: places, inside: inside, own: own, authorization: authorization, xWorkspaceId: xWorkspaceId, );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }

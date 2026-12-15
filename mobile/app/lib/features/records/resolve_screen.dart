@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../data/browse_repository.dart' show AssetRow;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
@@ -47,7 +48,13 @@ class ResolveScreen extends ConsumerWidget {
                     text: 'This code is a link to ${foreignLinkHost(label)}. No ARGUS record carries it as a label, '
                         'and it was not opened.',
                   ),
-                Expanded(child: ProblemView(e, onRetry: () => ref.invalidate(resolveProvider(path)))),
+                Expanded(
+                  child: e is Problem && e.code == ProblemCode.notFound && path.startsWith('/lookup/')
+                      // No key or label is this exactly: what is named like it (a name typed without its
+                      // separators, R_ANX01 for R_ANX_01), before saying it is unknown.
+                      ? _NamedLike(label: label, otherwise: ProblemView(e, onRetry: () => ref.invalidate(resolveProvider(path))))
+                      : ProblemView(e, onRetry: () => ref.invalidate(resolveProvider(path))),
+                ),
                 // An unknown label on a unit in hand: register it, or remember it on the unit it is on; never
                 // invent a unit from a name (I-MOB-6).
                 if (e is Problem && e.code == ProblemCode.notFound && path.startsWith('/lookup/'))
@@ -237,4 +244,38 @@ class _Candidates extends StatelessWidget {
             onTap: () => context.pushReplacement(inWorkspace('/asset/${c['uid']}', c['workspace_id']?.toString())),
           ),
       ]);
+}
+
+/// Records named like a looked-up text that is no record's key or label.
+final namedLikeProvider = FutureProvider.autoDispose.family<List<AssetRow>, String>((ref, text) async {
+  ref.watch(workspaceIdProvider);
+  return (await ref.watch(browseRepositoryProvider).assets(q: text)).rows.take(10).toList();
+});
+
+class _NamedLike extends ConsumerWidget {
+  const _NamedLike({required this.label, required this.otherwise});
+
+  final String label;
+  final Widget otherwise;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rows = ref.watch(namedLikeProvider(label)).value;
+    if (rows == null || rows.isEmpty) return otherwise;
+    return ListView(key: const Key('resolve-named-like'), children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        child: Text('No record has “$label” as its key or a label. Named like it:',
+            style: Theme.of(context).textTheme.titleSmall),
+      ),
+      for (final a in rows)
+        ListTile(
+          key: Key('resolve-like-${a.uid}'),
+          leading: Icon(typeIcon(a.type)),
+          title: Text(a.name.isEmpty ? a.key : a.name),
+          subtitle: Text(keyed(ref.watch(showKeysProvider), a.key, [a.type])),
+          onTap: () => context.pushReplacement('/asset/${a.uid}'),
+        ),
+    ]);
+  }
 }

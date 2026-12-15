@@ -43,12 +43,12 @@ signed in; if ARGUS then asks for a new sign-in, a banner offers **Sign in** wit
 
 Five destinations along the bottom (at the side, in a rail, on a tablet or a phone turned sideways), each keeping
 its place — what you searched, the filters, the mode you chose — while you use another. A destination's modes are
-the chips under its title; **Scan label** is in every destination's toolbar.
+the chips under its title; **Scan label** is in every destination's toolbar. On a phone turned on its side the chips move into the toolbar, leaving the height to the list.
 
 | Destination | What it is for |
 |---|---|
 | **Home** | your own work: search (and **Advanced search**, the icon in the search box), **Scan label**, **your tickets in every workspace**, **Today**'s activities, and quick actions — **Capture by voice**, **Capture and acquire**, **Activities**, **Workspace overview** |
-| **Explore** | **Assets**: the workspace's equipment, a page at a time — search by key or name, sort, narrow to a type and the types under it, and to a place (**Anywhere** → a building, a room, a rack: what is in it, however deep). **Map** and **Nearby**, where the workspace has locations |
+| **Explore** | **Assets**: the workspace's own equipment, a page at a time (**Shared catalogue** adds what other workspaces share, such as vendors and product models; choosing a type shows all of it) — search by key or name (separators do not matter: R_ANX01 finds R_ANX_01; the cross clears it), sort, narrow to a type and the types under it, and to a place (**Anywhere** → a building, a room, a rack: what is in it, however deep). **Map** (opening on the workspace's records) and **Nearby**, where the workspace has locations |
 | **Work** | **Activities** (today, upcoming, done, the workspace's) and **Tickets** (open, yours or all; search; sort; narrow to a kind). The tools button: **Capture and acquire**, **Capture work by voice**, **Review items**, **Locations to review** |
 | **Knowledge** | **Documents** (search the title, code and text, sort, narrow to a type and to where they stand — draft, in review, approved, published, review overdue) and the **Graph** (what a record is connected to, and what is related by meaning); **Advanced query** in the toolbar |
 | **Ask** | the assistant (see *Ask ARGUS*); from a record (**Ask ARGUS about it**) the record is the conversation's context, shown above the question box — remove it to ask about nothing in particular, which starts a new conversation |
@@ -59,7 +59,9 @@ recent activity. Its **Awaiting approval** and **Reviews overdue** open the docu
 
 **Capture and acquire** gathers the ways to capture: scan a label, register equipment from a photo, survey a rack,
 capture by voice, dictate a document. Opening it turns on neither the camera nor the microphone; the scanner's
-**Other ways to capture** button stops the camera and opens it.
+**Other ways to capture** button stops the camera and opens it. A label typed in the scanner that is no record's
+key or label lists what is named like it. With the camera refused, **Try again** asks for it once more (after a
+refusal the phone remembers, only its settings can allow it).
 
 The **menu** (top left) has your account and workspace (**Switch workspace**, **Notifications**, **Unsent changes**,
 **Review items**, **Sign out**), the **Workspace overview**, **Settings**, **Help** (this guide, in the browser),

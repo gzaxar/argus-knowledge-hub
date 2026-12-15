@@ -107,6 +107,8 @@ def list_assets(
                                             "area, a rack) — to choose where something is."),
     inside: Optional[str] = Query(None, description="Only records placed inside this place, however deep (in its "
                                                     "rooms, their racks…)."),
+    own: bool = Query(False, description="Only this workspace's own records: not those other workspaces share "
+                                         "(a shared catalogue's vendors and product models)."),
     workspace_id: str = Depends(require_permission("read")),
     grants=Depends(get_grants),
     db: Session = Depends(get_db),
@@ -121,6 +123,8 @@ def list_assets(
     if places:
         from app.services.sites import place_types
         stmt = stmt.where(Asset.schema_uid.in_(place_types(db)))
+    if own:
+        stmt = stmt.where(Asset.workspace_id == workspace_id)
     if inside:
         from app.services.indoor import within
         stmt = stmt.where(Asset.uid.in_(within(db, inside) or {""}))

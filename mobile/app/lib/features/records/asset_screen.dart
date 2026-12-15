@@ -264,7 +264,9 @@ class _AssetBodyState extends ConsumerState<_AssetBody> {
               Text(a.name, key: const Key('asset-name'), style: theme.textTheme.headlineSmall),
               const SizedBox(height: 6),
               Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                StatusChip(a.isPosition ? 'Position' : 'Equipment', tone: theme.colorScheme.primary),
+                // A rack, a room, a building is a place things are in, not equipment.
+                StatusChip(a.isPosition ? 'Position' : a.typePath.contains('Location') ? 'Place' : 'Equipment',
+                    tone: theme.colorScheme.primary),
                 StatusChip(a.type),
                 if (a.recordStatus != 'Active') StatusChip(a.recordStatus, tone: theme.colorScheme.error),
                 if (ref.watch(showKeysProvider)) SelectableText(a.key, style: theme.textTheme.bodySmall),

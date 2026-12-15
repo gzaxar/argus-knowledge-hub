@@ -10,7 +10,7 @@ class CaptureHubScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Capture')),
+        appBar: AppBar(title: const Text('Capture and acquire')),
         body: ListView(
           key: const Key('capture-hub'),
           padding: const EdgeInsets.only(bottom: 24),

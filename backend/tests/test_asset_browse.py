@@ -92,3 +92,40 @@ def test_a_bad_sort_or_page_is_refused(ws):
     assert client.get("/v1/assets", headers=h, params={"sort": "colour"}).status_code == 422
     assert client.get("/v1/assets", headers=h, params={"limit": 0}).status_code == 422
     assert client.get("/v1/assets", headers=h, params={"limit": 501}).status_code == 422
+
+
+def test_a_name_is_found_whatever_its_separators(ws):
+    w, h = ws
+    db = SessionLocal()
+    db.add(Asset(uid=str(uuid.uuid4()), workspace_id=w, schema_uid=f"{w}:magnet", key=f"{w}-R1", name="R_ANX_01",
+                 type="magnet"))
+    db.commit()
+    db.close()
+    for typed in ("R_ANX01", "r anx 01", "ranx01", "R-ANX-01"):
+        assert names(client.get("/v1/assets", headers=h, params={"limit": 10, "q": typed})) == ["R_ANX_01"], typed
+    assert names(client.get("/v1/assets", headers=h, params={"limit": 10, "q": "ax"})) == [], "too short to squeeze"
+
+
+def test_own_leaves_out_what_other_workspaces_share(ws):
+    w, h = ws
+    other = f"{w}-cat"
+    db = SessionLocal()
+    db.add(Workspace(id=other, name="Catalogue"))
+    db.flush()
+    db.add(Schema(uid=f"{other}:vendor", workspace_id=other, name="Vendor", applies_to="objects"))
+    db.flush()
+    db.add(Asset(uid=str(uuid.uuid4()), workspace_id=other, schema_uid=f"{other}:vendor", key=f"{other}-V1",
+                 name="Acme", type="vendor", is_global=True))
+    db.commit()
+    db.close()
+    try:
+        assert "Acme" in names(client.get("/v1/assets", headers=h, params={"limit": 50}))
+        assert names(client.get("/v1/assets", headers=h, params={"limit": 50, "own": True})) == \
+            ["Pump gun", "Pump linac", "Quad arc"]
+    finally:
+        db = SessionLocal()
+        from app.ledger.audit import allow_purge
+        allow_purge(db)
+        db.delete(db.get(Workspace, other))
+        db.commit()
+        db.close()

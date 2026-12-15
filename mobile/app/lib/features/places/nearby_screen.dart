@@ -55,7 +55,8 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
     if (mounted) setState(() => _hits = hits);
   }
 
-  String _distance(double m) => m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(1)} km';
+  String _distance(double m) =>
+      m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(m % 1000 == 0 ? 0 : 1)} km';
 
   @override
   Widget build(BuildContext context) {
@@ -70,7 +71,7 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
           child: SegmentedButton<double>(
             key: const Key('nearby-radius'),
-            segments: [for (final r in radii) ButtonSegment(value: r, label: Text('within ${_distance(r)}'))],
+            segments: [for (final r in radii) ButtonSegment(value: r, label: Text(_distance(r), maxLines: 1))],
             selected: {_radius},
             onSelectionChanged: (s) {
               setState(() => _radius = s.first);
